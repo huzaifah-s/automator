@@ -534,6 +534,41 @@ export const PROVIDERS = {
     },
   },
 
+  /**
+   * workflows/social/growth-outbox.ts — reads post files from a private repo
+   * and commits each post's result back into its file.
+   */
+  github: {
+    label: "GitHub",
+    blurb: "A fine-grained personal access token, for reading and committing files in a repository.",
+    docs: "https://github.com/settings/personal-access-tokens/new",
+    fields: {
+      token: {
+        label: "Fine-grained token",
+        schema: z.string().min(20),
+        placeholder: "github_pat_…",
+        help:
+          "Repository access: only the repo it is for. Permissions: Contents read and write " +
+          "(Metadata read comes with it).",
+      },
+    },
+    async test(v, signal) {
+      const me = await probe(
+        "https://api.github.com/user",
+        {
+          headers: {
+            authorization: `Bearer ${need(v, "token")}`,
+            accept: "application/vnd.github+json",
+            "x-github-api-version": "2022-11-28",
+          },
+        },
+        signal,
+        "GitHub",
+      );
+      return `Authenticated as ${me?.login ?? "a GitHub user"}`;
+    },
+  },
+
   monday: {
     label: "Monday.com",
     blurb: "A personal or service API token, for reading boards and writing back to items.",

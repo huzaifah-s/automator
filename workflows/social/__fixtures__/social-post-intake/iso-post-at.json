@@ -1,0 +1,5 @@
+{
+  "expect": "run",
+  "note": "post_at as ISO 8601 with a zone is taken as given, not as Malaysia time.",
+  "body": { "channel": "linkedin", "text": "Example", "post_at": "2026-12-03T13:07:00Z" }
+}

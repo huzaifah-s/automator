@@ -1100,6 +1100,19 @@ count: a workflow that takes a lock before doing work (the cross-poster flips a
 Notion row to `Posting`) leaves that lock on, and boot is the only moment
 anything knows. This was silent until a row sat half-posted for a day.
 
+**A poster locks before it publishes, whichever source the post came from.**
+`workflows/social/` splits the LinkedIn and Threads posters into sources
+(Notion, the `social_posts` table) and publishers. A new source must give the
+run loop the same four things — list what is due, lock one, load its posts,
+record the result — and its lock must take the item out of what "due" returns
+*before* anything is published, so a run that dies after publishing can never
+post it twice. The table's lock (`lockRow`) reads and writes with no `await`
+between them; keep it that way. A publish that may have gone through is an
+`AmbiguousFailure` and is never retried. `growth-outbox` re-queues a failed
+Growth post only after the failure was committed into its file — do not loosen
+that to "the file says approved", or an AMBIGUOUS failure the write-back missed
+gets posted twice.
+
 **Step names must be stable and unique within a run.** They are the checkpoint
 key. `ctx.step("send email")` inside a loop collides across iterations — use
 `` ctx.step(`send email ${user.id}`) ``.

@@ -29,7 +29,7 @@ import {
  *
  * **Why one workflow and not three.** The same three reasons the Threads
  * poster collapsed, and they are not repeated here — see the header of
- * `threads-poster.ts`. In short: the checker existed because n8n files a run
+ * `../social/threads-poster.ts`. In short: the checker existed because n8n files a run
  * for every tick and `poll()` does not, and the error handler was n8n's
  * `errorTrigger`, which `onFailure` replaces as a property of the workflow
  * that actually failed.
@@ -114,7 +114,7 @@ const bucket = defineCredential("r2", "the-mantra");
  * nothing in the error would say so.
  *
  * Declared exactly as `threads-token-auto-refresh.ts` declares it, which is
- * what makes the two share a stored token. See the note in `threads-poster.ts`
+ * what makes the two share a stored token. See the note in `../social/threads-poster.ts`
  * on why this is a copy rather than an import.
  */
 const threads = defineOAuth("threads-the-mantra", {

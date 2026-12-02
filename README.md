@@ -1500,6 +1500,47 @@ family    MYR       1     200.00            150.00
 company   USD       1     60.00             0.00
 ```
 
+### Posting to LinkedIn and Threads from anywhere
+
+`linkedin-poster` and `the-mantra-threads-poster` (`workflows/social/`) each
+read two sources, every four minutes:
+
+- **Notion** — their content database, exactly as before: an **Approved** row
+  whose **Post Date** has passed is locked (Posting), published, and written
+  back as Posted with its URL or Failed with the Log.
+- **The `social_posts` table** — an `approved` row for that `channel` whose
+  `post_at` has passed or is empty. Locked by flipping it to `posting`, then
+  written back as `posted` (`post_url`) or `failed` (`log`).
+
+So nothing about posting needs Notion. Three ways to put a row in the table:
+
+| From | How |
+|---|---|
+| An agent with the automator MCP | `add_row` on `social_posts`: `channel`, `title`, `posts` (`[{"text": "…", "images": ["https://…"]}]`), optional `post_at` (epoch ms), `key`, `dry_run` |
+| A script | `POST /hooks/social-post` with the webhook secret — see the header of `workflows/social/social-post-intake.ts`. Checks the limits up front and answers `{id, status, created, post_at}` |
+| The Growth repo | `growth-outbox` reads huzaifah-s/growth every two minutes, queues `status: approved` post files in `brands/me/` (and in `clients/braintree/` only with `outbox: true`) whose `post_at` has passed, and commits `posted` + `thread_url` (or `failed` + the reason) back into the file |
+
+```bash
+curl -X POST "$AUTOMATOR/hooks/social-post" \
+  -H "x-automator-secret: $WEBHOOK_SECRET" -H "content-type: application/json" \
+  -d '{"channel":"threads","posts":[{"text":"one"},{"text":"two"}],"post_at":"2026-12-03 21:07","key":"my-post-1"}'
+```
+
+The guarantees are the same whichever source: an item is locked before
+anything is published, and one left locked by a crash is never picked up again;
+a publish that may have gone through is never retried; each failure sends one
+Telegram message, linking to the Notion page, the source file or the row.
+
+`dry_run: true` (a row column, a webhook field, or front matter in a Growth
+file) goes through everything — the token is checked, LinkedIn images are
+downloaded — and publishes nothing. That is how to test the live path.
+
+`growth-outbox` needs two credentials: **GitHub › growth**, a fine-grained
+token for huzaifah-s/growth only with Contents read and write, and
+**R2 › the-mantra** marked primary, because the repo is private and Threads
+fetches images by URL — repo images are copied there and deleted once the post
+is finished.
+
 ## Views — pages built from the data
 
 A **view** is a read-only page: the ledger as a chart, the runner as a health

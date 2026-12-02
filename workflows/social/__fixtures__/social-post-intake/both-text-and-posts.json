@@ -1,0 +1,5 @@
+{
+  "expect": "reject",
+  "note": "text and posts together is ambiguous: one post or a chain? Refused rather than guessed.",
+  "body": { "channel": "threads", "text": "Example", "posts": [{ "text": "Example" }] }
+}

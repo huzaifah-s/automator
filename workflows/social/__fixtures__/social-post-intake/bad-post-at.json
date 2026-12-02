@@ -1,0 +1,5 @@
+{
+  "expect": "reject",
+  "note": "A post_at that is not a time would never be due; refused with the format to use.",
+  "body": { "channel": "linkedin", "text": "Example", "post_at": "tomorrow evening" }
+}

@@ -1,0 +1,13 @@
+{
+  "expect": "run",
+  "note": "A Threads chain of three posts, the second image-only, posted as soon as possible.",
+  "body": {
+    "channel": "threads",
+    "posts": [
+      { "text": "Post one of an example chain" },
+      { "images": ["https://example.com/images/a.png", "https://example.com/images/b.png"] },
+      { "text": "Post three, the ending" }
+    ],
+    "dry_run": true
+  }
+}

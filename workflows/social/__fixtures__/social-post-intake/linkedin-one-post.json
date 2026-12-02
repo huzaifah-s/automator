@@ -1,0 +1,13 @@
+{
+  "expect": "run",
+  "note": "A script queuing one LinkedIn post with an image and a Malaysia-time post_at.",
+  "body": {
+    "channel": "linkedin",
+    "title": "Example post",
+    "text": "First line of an example post\n\nSecond paragraph (with brackets) and a #hashtag",
+    "images": ["https://example.com/images/one.jpg"],
+    "post_at": "2026-12-03 21:07",
+    "key": "example-linkedin-1",
+    "source": "example-script"
+  }
+}

@@ -6,6 +6,58 @@ Entries record the *reasoning*, not just the diff — `git log` already has the
 diff. If a change settled a question, say what was settled and what the losing
 option was, so nobody relitigates it from scratch.
 
+## 2026-12-02
+
+### Posting without Notion: the posters read a queue table too, and the Growth repo feeds it
+
+The LinkedIn and Threads posters only ever read approved rows from Notion, so
+every post had to become a Notion row first — written by Claude from the
+Growth repo, with images uploaded to Notion by hand-run curl. Posting now
+does not depend on Notion.
+
+Each poster is split into **sources** and a **publisher**
+(`workflows/social/`, the two posters moved there with their names unchanged):
+
+- `_notion.ts` — the Notion source, unchanged in behaviour.
+- `_post.ts` — the new `social_posts` table (`tables/social/posts.ts`) as a
+  source: due approved rows, a lock that is approved → posting in one
+  synchronous SQLite stretch, and the write-back.
+- `_linkedin.ts`, `_threads.ts` — the publishing code, moved out of the
+  workflow files untouched apart from a `dryRun` option.
+
+Anything can write a row: an agent over MCP (`add_row`), a script through
+`social-post-intake` (`POST /hooks/social-post`, which checks the limits so a
+bad post is a 422 now rather than an alert later), or `growth-outbox`, which
+reads approved, due post files from huzaifah-s/growth, copies their images to
+R2 (the repo is private and Threads fetches by URL), and commits the result
+back into the file. A Notion outage no longer holds up queued posts: the poll
+returns the queue's rows and logs the Notion error, and only throws it when
+the queue is empty too.
+
+Settled along the way:
+
+- **Braintree files need `outbox: true` as well as `approved`.** Braintree's
+  rule is that Huzaifah posts its posts himself unless he asks, and an
+  approved Braintree file has meant "ready for me to post by hand". The flag
+  is the ask; `brands/me/` needs none.
+- **The Growth sync queues a file only once it is due**, not on approval. Edits
+  before post time then need nothing, and images sit on the public bucket for
+  minutes, not days. The losing option kept a row in step with the file from
+  approval onwards, which needed cancel and update paths for every edit.
+- **A failure the file has not been told about is never re-queued.** A failed
+  Growth row is queued again only after its failure was committed into the
+  file and the file was then set back to approved — an AMBIGUOUS failure that
+  the write-back missed would otherwise be posted twice.
+- **The webhook takes image URLs, not uploaded bytes.** A delivery's body is
+  stored as the run input and in the inbox; base64 images do not belong in
+  either.
+- **A queue row's poll id carries its `updated_at`**, so a failed row set back
+  to approved is new to the seen-set. Notion items keep the bare page id they
+  always had — changing it would re-emit every remembered row once — which
+  means a Notion row re-approved after failing still waits until its id ages
+  out of the last 500. Not fixed here.
+- New `github` platform on the Credentials tab (fine-grained token).
+
 ## 2026-11-17
 
 ### Split bills: a share link is a person, and sees only their groups

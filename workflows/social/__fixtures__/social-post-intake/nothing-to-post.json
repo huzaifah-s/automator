@@ -1,0 +1,5 @@
+{
+  "expect": "reject",
+  "note": "No text and no images.",
+  "body": { "channel": "linkedin", "text": "   " }
+}

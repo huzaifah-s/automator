@@ -6,6 +6,27 @@ Entries record the *reasoning*, not just the diff — `git log` already has the
 diff. If a change settled a question, say what was settled and what the losing
 option was, so nobody relitigates it from scratch.
 
+## 2026-12-04
+
+### Baby: Enfalac, and the formulas say which age they are for
+
+Enfalac joins Nestlé NAN and Dutch Baby as a milk on `baby_feeds`. The three
+formulas now read with their age range on the phone form and the view —
+"Enfalac (0-12m)" — so once the baby passes twelve months the log still says
+which stage of formula a bottle was.
+
+Settled: **a new stage of formula is a new value, not a relabel.** When the
+baby moves to a 1-3 year formula it gets its own value beside the 0-12m one.
+Renaming `nestle_nan`'s label to "(1-3y)" instead would silently rewrite what
+every earlier row meant.
+
+The label lives in a new `valueLabels` option on `enumOf`, read by the
+share-link form and its recent-rows list. Rejected: putting the range in the
+stored value (`nestle_nan_0_12m`) — every row already logged would have
+needed converting, for what is only a change in how the value reads. The
+baby view keeps its own copy of the labels, as its header explains, so an
+edit to `tables/baby/_shared.ts` does not stop the view hot-reloading.
+
 ## 2026-12-02
 
 ### Posting without Notion: the posters read a queue table too, and the Growth repo feeds it

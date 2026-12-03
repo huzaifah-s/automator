@@ -69,8 +69,9 @@ const span = (ms: number) => {
 /** Display names, and the order the milk chart's series are drawn in. */
 const MILK: Record<string, string> = {
   breast_milk: "Breast milk",
-  nestle_nan: "Nestlé NAN",
-  dutch_baby: "Dutch Baby",
+  nestle_nan: "Nestlé NAN (0-12m)",
+  dutch_baby: "Dutch Baby (0-12m)",
+  enfalac: "Enfalac (0-12m)",
 };
 const MILK_KEYS = Object.keys(MILK);
 const PAYER: Record<string, string> = { huzaifah: "Huzaifah", zahidah: "Zahidah" };

@@ -5001,7 +5001,7 @@ function fieldFor(
     if (col.kind === "datetime") value = Date.now();
     if (col.kind === "date") value = localInput(Date.now()).slice(0, 10);
   }
-  const shown = (v: string) => (opts.plain ? spoken(v) : v);
+  const shown = (v: string) => (opts.plain ? spoken(v, col) : v);
 
   const control = (() => {
     if (col.from) {
@@ -5538,9 +5538,12 @@ export interface PublicEntry {
   error: string | null;
 }
 
-/** An enum value as a person reads it on the share-link page: `dutch_baby` → "Dutch Baby". */
-function spoken(value: string): string {
-  return value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+/**
+ * An enum value as a person reads it on the share-link page: the column's
+ * `valueLabels` entry if it has one, else `dutch_baby` → "Dutch Baby".
+ */
+function spoken(value: string, col?: ColumnDef): string {
+  return col?.valueLabels?.[value] ?? value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 /** A unit written at the end of a column label — "Amount (ml)" → "ml". */
@@ -5584,7 +5587,7 @@ function entryParts(table: LoadedTable, row: Row): string[] {
         parts.push(unit ? `${v} ${unit}` : String(v));
         break;
       case "enum":
-        parts.push(spoken(String(v)));
+        parts.push(spoken(String(v), col));
         break;
       case "json":
         break;

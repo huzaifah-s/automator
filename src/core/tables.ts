@@ -85,6 +85,13 @@ export interface ColumnDef {
   default?: string | number | boolean | null;
   /** `enum` only: the closed set of accepted values. */
   values?: readonly string[];
+  /**
+   * `enum` only: how a value reads on the share-link form, when the stored
+   * value alone does not say enough — `nestle_nan` → "Nestlé NAN (0-12m)".
+   * The stored value is unchanged, so relabelling never touches old rows.
+   * A value without an entry reads as itself, underscores as spaces.
+   */
+  valueLabels?: Readonly<Record<string, string>>;
   /** Header on the dashboard. Defaults to the column name. */
   label?: string;
   /** One line describing the column, shown on the dashboard and over MCP. */

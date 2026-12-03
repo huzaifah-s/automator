@@ -27,6 +27,14 @@ needed converting, for what is only a change in how the value reads. The
 baby view keeps its own copy of the labels, as its header explains, so an
 edit to `tables/baby/_shared.ts` does not stop the view hot-reloading.
 
+Same day, a fix: the fourth milk broke the "Milk per day" chart, which drew
+one series per milk and the series palette refuses a fourth (three colours
+that stay apart under colour-blindness, by design). The chart is now two
+series, **Breast milk** and **Formula** with every brand summed. Rejected:
+raising the palette to four, which the palette's own note rules out, and
+keeping brands as series by folding the rarer ones into "other", which
+changes meaning as usage shifts. The brand stays on every feed row.
+
 ## 2026-12-02
 
 ### Posting without Notion: the posters read a queue table too, and the Growth repo feeds it

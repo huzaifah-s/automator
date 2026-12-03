@@ -66,14 +66,19 @@ const span = (ms: number) => {
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${pad(m % 60)}m`;
 };
 
-/** Display names, and the order the milk chart's series are drawn in. */
+/** Display names, for the last feed and anywhere a single feed is named. */
 const MILK: Record<string, string> = {
   breast_milk: "Breast milk",
   nestle_nan: "Nestlé NAN (0-12m)",
   dutch_baby: "Dutch Baby (0-12m)",
   enfalac: "Enfalac (0-12m)",
 };
-const MILK_KEYS = Object.keys(MILK);
+/**
+ * The milk chart's two series. Brands are not one series each: the chart
+ * palette has three colours on purpose (view-render.ts says why), and a
+ * fourth milk broke it. The brand of each bottle is still on the feed.
+ */
+const MILK_SERIES = ["Breast milk", "Formula"] as const;
 const PAYER: Record<string, string> = { huzaifah: "Huzaifah", zahidah: "Zahidah" };
 
 export default defineView({
@@ -209,20 +214,18 @@ export default defineView({
 
     /* ----------------------------------------------------- milk by day */
 
-    // One series per milk, in MILK's order. A value MILK does not know (a
-    // retired one, like the old plain "formula") still counts in "Milk today"
-    // but has no column here.
+    // Breast milk, and every formula together whatever the brand — the old
+    // plain "formula" value included.
     const byDay = new Map<number, number[]>();
-    for (let d = fortnight; d <= today; d = midnight(d + DAY + 3_600_000)) byDay.set(d, MILK_KEYS.map(() => 0));
+    for (let d = fortnight; d <= today; d = midnight(d + DAY + 3_600_000)) byDay.set(d, MILK_SERIES.map(() => 0));
     for (const f of recentFeeds) {
       const bucket = byDay.get(midnight(f.fed_at));
-      const i = MILK_KEYS.indexOf(f.milk);
-      if (bucket && i !== -1) bucket[i]! += f.ml;
+      if (bucket) bucket[f.milk === "breast_milk" ? 0 : 1]! += f.ml;
     }
     const milkPanel = series({
       title: "Milk per day",
       note: "The last 14 days, in ml.",
-      legend: MILK_KEYS.map((k) => MILK[k]!),
+      legend: [...MILK_SERIES],
       // No points at all when nothing was logged, so the panel says so
       // instead of drawing fourteen empty columns on a 0–1 axis.
       points: recentFeeds.length === 0 ? [] : [...byDay.entries()].map(([d, v]) => ({

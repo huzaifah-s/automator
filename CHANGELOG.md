@@ -35,6 +35,12 @@ raising the palette to four, which the palette's own note rules out, and
 keeping brands as series by folding the rarer ones into "other", which
 changes meaning as usage shifts. The brand stays on every feed row.
 
+Then a second chart, because he wants to see the brands: **Formula by
+brand** sits under it, one series per brand actually given in the last 14
+days, biggest first. Only brands used are drawn, so three formulas fit the
+palette exactly; if a fourth is ever used in the same fortnight, the
+smallest fold into "Other formula" rather than the chart erroring again.
+
 ## 2026-12-02
 
 ### Posting without Notion: the posters read a queue table too, and the Growth repo feeds it

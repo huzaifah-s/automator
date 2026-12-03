@@ -74,11 +74,15 @@ const MILK: Record<string, string> = {
   enfalac: "Enfalac (0-12m)",
 };
 /**
- * The milk chart's two series. Brands are not one series each: the chart
- * palette has three colours on purpose (view-render.ts says why), and a
- * fourth milk broke it. The brand of each bottle is still on the feed.
+ * The milk chart's two series, breast milk against formula. The brands get
+ * a chart of their own: a series chart has three colours on purpose
+ * (view-render.ts says why), so breast milk plus three brands is one too
+ * many for a single chart.
  */
 const MILK_SERIES = ["Breast milk", "Formula"] as const;
+
+/** Most brands the formula chart draws before the rest fold into "Other formula". */
+const BRAND_SLOTS = 3;
 const PAYER: Record<string, string> = { huzaifah: "Huzaifah", zahidah: "Zahidah" };
 
 export default defineView({
@@ -236,6 +240,41 @@ export default defineView({
       empty: "No feeds logged in the last 14 days.",
     });
 
+    /* ------------------------------------------------- formula by brand */
+
+    // One series per brand given in the window, most ml first. Only brands
+    // actually used are drawn, so the chart never carries an empty colour;
+    // if more than three were used, the smallest fold into "Other formula"
+    // and the chart still fits the palette.
+    const formulaFeeds = recentFeeds.filter((f) => f.milk !== "breast_milk");
+    const brandTotals = new Map<string, number>();
+    for (const f of formulaFeeds) brandTotals.set(f.milk, (brandTotals.get(f.milk) ?? 0) + f.ml);
+    const ranked = [...brandTotals.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    const shownBrands = ranked.length > BRAND_SLOTS ? ranked.slice(0, BRAND_SLOTS - 1) : ranked;
+    const folds = ranked.length > shownBrands.length;
+    const brandLegend = [
+      ...shownBrands.map((k) => MILK[k] ?? k.replace(/_/g, " ")),
+      ...(folds ? ["Other formula"] : []),
+    ];
+    const byDayBrand = new Map<number, number[]>();
+    for (let d = fortnight; d <= today; d = midnight(d + DAY + 3_600_000)) byDayBrand.set(d, brandLegend.map(() => 0));
+    for (const f of formulaFeeds) {
+      const bucket = byDayBrand.get(midnight(f.fed_at));
+      const i = shownBrands.indexOf(f.milk);
+      if (bucket) bucket[i === -1 ? brandLegend.length - 1 : i]! += f.ml;
+    }
+    const brandPanel = series({
+      title: "Formula by brand",
+      note: "The last 14 days, in ml.",
+      legend: brandLegend.length ? brandLegend : ["Formula"],
+      points: formulaFeeds.length === 0 ? [] : [...byDayBrand.entries()].map(([d, v]) => ({
+        label: new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short" }),
+        values: v,
+        displays: v.map((ml) => `${ml} ml`),
+      })),
+      empty: "No formula logged in the last 14 days.",
+    });
+
     /* -------------------------------------------------------- vaccines */
 
     const pending = ctx.sql<{
@@ -345,6 +384,6 @@ export default defineView({
       empty: "Nothing spent this month yet.",
     });
 
-    return [todayPanel, milkPanel, comingUp, done, growthPanel, payerPanel, categoryPanel];
+    return [todayPanel, milkPanel, brandPanel, comingUp, done, growthPanel, payerPanel, categoryPanel];
   },
 });

@@ -8,6 +8,33 @@ option was, so nobody relitigates it from scratch.
 
 ## 2026-12-04
 
+### Ops: a daily check on the origin certificates, after they expired unnoticed
+
+run.aidi.vision and books.aidi.vision went down on 2026-12-03 (Cloudflare 502)
+because the Let's Encrypt certificate on the origin expired. Since 2026-09-24
+those sites, and app.themantra.co, sit behind the Cloudflare Tunnel
+`ai-division-coolify` (it was added because Cloudflare's US edge could not
+reach the Contabo origin, which broke claude.ai connectors). The tunnel sends
+everything to https://localhost:443, so Traefik's HTTP-01 renewal check never
+reached port 80 and failed for weeks. The only trace was a line in the proxy
+log, buried among renewal errors for long-dead names.
+
+Fixed outside this repo: each tunnel site now has a route for
+`^/\.well-known/acme-challenge/` to http://localhost:80, above its main route,
+and all three certificates renewed.
+
+`cert-expiry-alert` (workflows/ops) makes the next one visible. Every morning
+it opens TLS to the origin for each site, the way Cloudflare and the tunnel do,
+and sends a Telegram message on telegram:ai-division when a certificate has 14
+days or fewer left, does not cover its name, or cannot be read. Traefik renews
+at 30, so 14 means renewal has been failing for a fortnight. Silent otherwise.
+
+It checks the origin, not the public name: through Cloudflare you only ever see
+Cloudflare's own edge certificate, which is valid while the origin's is dead.
+Rejected: discovering the sites from Coolify. That needs a Coolify API token
+this runner does not have, so the list is in the file and a new site has to be
+added there.
+
 ### Baby: Enfalac, and the formulas say which age they are for
 
 Enfalac joins Nestlé NAN and Dutch Baby as a milk on `baby_feeds`. The three

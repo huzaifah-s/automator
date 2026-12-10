@@ -8,7 +8,7 @@ import { defineWorkflow, poll } from "../../../src/core/define.ts";
  * never seen. A quiet three minutes leaves no run behind at all — the
  * workflow page's "last polled" stat is what shows it is still looking.
  *
- * Each new quake goes into `quakes` for the map. Anything M5.5 or stronger is
+ * Each new quake goes into `quakes` for the map. Anything at QUAKE_ALERT_MAGNITUDE (a variable, 5.5) or stronger is
  * news: it calls the `broadcast` workflow, which gets its own run page linked
  * from this one.
  */
@@ -19,7 +19,8 @@ interface Quake {
   geometry: { coordinates: [number, number, number] };
 }
 
-const NEWSWORTHY = 5.5;
+/** A variable on the Variables tab, so changing it is a save, not a deploy. */
+const newsworthy = () => Number(process.env.QUAKE_ALERT_MAGNITUDE ?? 5.5);
 
 export default defineWorkflow<Quake[]>({
   name: "quake-watch",
@@ -70,7 +71,7 @@ export default defineWorkflow<Quake[]>({
     );
 
     const big = quakes
-      .filter((q) => (q.properties.mag ?? 0) >= NEWSWORTHY)
+      .filter((q) => (q.properties.mag ?? 0) >= newsworthy())
       .sort((a, b) => (b.properties.mag ?? 0) - (a.properties.mag ?? 0));
 
     for (const q of big) {

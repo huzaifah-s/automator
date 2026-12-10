@@ -10,13 +10,14 @@ import { ringWrite, slotOf } from "./_ring.ts";
  * hour" — something no single run could know. `state.update` does the
  * read-modify-write in one go, so two overlapping runs could not lose a price.
  *
- * A swing of 1.5% or more inside the hour goes to the live feed, once per
+ * A swing of CRYPTO_SWING_PERCENT (a variable, 1.5%) or more inside the hour goes to the live feed, once per
  * coin per hour.
  */
 
 const COINS = { bitcoin: "BTC", ethereum: "ETH", solana: "SOL" } as const;
 type Id = keyof typeof COINS;
-const SWING = 1.5;
+/** A variable on the Variables tab, so changing it is a save, not a deploy. */
+const swing = () => Number(process.env.CRYPTO_SWING_PERCENT ?? 1.5);
 const HOUR = 3_600_000;
 
 export default defineWorkflow({
@@ -66,7 +67,7 @@ export default defineWorkflow({
         );
         const oldest = window[0]!;
         const move = ((price - oldest.p) / oldest.p) * 100;
-        if (Math.abs(move) >= SWING && window.length > 1) found.push({ coin, move, from: oldest.p, to: price });
+        if (Math.abs(move) >= swing() && window.length > 1) found.push({ coin, move, from: oldest.p, to: price });
       }
       return found;
     });

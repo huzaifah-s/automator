@@ -170,7 +170,7 @@ export default defineView({
 
       rows({
         title: "Live feed",
-        note: "What the workflows would have sent to Telegram — each line is a run of broadcast, called by another workflow.",
+        note: "Each line is a run of broadcast, called by another workflow — which also posts it to Discord (see the Outbox).",
         columns: [
           { key: "when", label: "When", mono: true },
           { key: "headline", label: "", href: "link" },
@@ -217,10 +217,27 @@ export default defineView({
         empty: "hn-radar runs at seven past every hour — or press Run now on it.",
       }),
 
+      rows({
+        title: "More to explore",
+        columns: [
+          { key: "page", label: "", href: "url" },
+          { key: "what", label: "" },
+        ],
+        data: [
+          ["Space", "/views/space", "Every real rocket launch coming up, space weather, and a deep-space uplink that fails on purpose."],
+          ["Planet", "/views/planet", "Weather and air in 35 cities — one workflow fanning out to five child runs."],
+          ["Internet", "/views/internet", "GitHub's fastest-rising new repos, Hacker News, today in history."],
+          ["Outbox", "/views/outbox", "What the workflows sent to Slack, Telegram and Discord (a sandbox answers for them)."],
+          ["Under the hood", "/views/under-the-hood", "The runner's own numbers: runs, retries, slowest steps, busiest APIs."],
+          ["Guestbook", "/views/guestbook", "Sign it — a form that calls a webhook that runs a workflow."],
+          ["Connect your Claude", "/mcp-tokens", "Public MCP tokens: ask Claude what failed today, or have it launch the rocket."],
+        ].map(([page, url, what]) => ({ page: `${page} →`, url, what })),
+      }),
+
       note({
         title: "How this page is made",
         body:
-          "This is a view: one TypeScript file (views/mission-control.ts) that reads the tables the workflows " +
+          "This is a view: one TypeScript file (demo/views/mission-control.ts) that reads the tables the workflows " +
           "write and returns panels — stats, a map, tables, a chart. No API is called from here and nothing on " +
           "it is hand-entered. Every number has a run behind it: open the Executions tab to see them.",
       }),

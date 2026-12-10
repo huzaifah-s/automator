@@ -6,8 +6,9 @@ import { cron, defineWorkflow } from "../../../src/core/define.ts";
  * Daily: removes feed lines, quakes, stories, launches and guestbook
  * signatures past their age. `remove` is a soft delete, so a removed row
  * stays in SQLite and can be put back from the Tables tab with "show
- * deleted"; the pages simply stop showing it. The two rings (`iss_track`,
- * `prices`) need nothing — they overwrite themselves.
+ * deleted"; the pages simply stop showing it. The rings (`iss_track`,
+ * `prices`, `kp`, `uplinks`) and the one-row-per-city `weather` need
+ * nothing — they overwrite themselves.
  */
 
 const DAY = 86_400_000;
@@ -17,6 +18,11 @@ const KEEP: { table: string; column: string; days: number }[] = [
   { table: "hn_stories", column: "seen_at", days: 2 },
   { table: "launches", column: "requested_at", days: 3 },
   { table: "guestbook", column: "signed_at", days: 14 },
+  { table: "outbox", column: "at", days: 3 },
+  { table: "rockets", column: "net", days: 3 },
+  { table: "repos", column: "last_seen", days: 7 },
+  { table: "on_this_day", column: "seen_at", days: 7 },
+  { table: "briefings", column: "at", days: 14 },
 ];
 
 export default defineWorkflow({

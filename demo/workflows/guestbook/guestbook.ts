@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { defineWorkflow, webhook } from "../../../src/core/define.ts";
+import { query, turnAway, type Signature } from "./_rules.ts";
 
 /**
  * The guestbook — a webhook you can call from a form.
@@ -24,23 +24,6 @@ import { defineWorkflow, webhook } from "../../../src/core/define.ts";
  *
  * Pressed with Run now there is no form, so a made-up visitor signs instead.
  */
-
-const query = z.object({
-  name: z.string().trim().min(1, "say who you are").max(40),
-  message: z.string().trim().min(2, "say something").max(240),
-  from: z
-    .string()
-    .trim()
-    .max(40)
-    .optional()
-    .transform((v) => v || undefined),
-});
-type Signature = z.infer<typeof query>;
-
-const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|xyz|ru|cn|top|link|ly|gg)\b/i;
-// Short on purpose: the point is to show that a filter can turn a delivery
-// away with a reason, not to moderate the internet.
-const UNWELCOME = /\b(fuck|shit|cunt|nigg|fag|retard|kys)\w*/i;
 
 const MOODS: [emoji: string, words: RegExp][] = [
   ["🚀", /\b(ship|launch|rocket|fast|speed|deploy)\w*/i],
@@ -77,12 +60,7 @@ export default defineWorkflow<Signature | undefined>({
     schema: query,
     respond: "sync",
     secret: false,
-    filter: (s) =>
-      LINK.test(`${s.name} ${s.message} ${s.from ?? ""}`)
-        ? "links are not allowed in the guestbook"
-        : UNWELCOME.test(`${s.name} ${s.message} ${s.from ?? ""}`)
-          ? "that language is not welcome in the guestbook"
-          : true,
+    filter: (s) => turnAway(s) ?? true,
   }),
   // Somebody is waiting on the other end of a sync hook: fail fast, no retries.
   retries: 0,

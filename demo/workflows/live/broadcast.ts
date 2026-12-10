@@ -1,12 +1,14 @@
-import { defineWorkflow, manual } from "../../../src/core/define.ts";
+import { defineCredential, defineWorkflow, manual } from "../../../src/core/define.ts";
+import { keepCopy } from "../mission/_outbox.ts";
 
 /**
  * The one place the demo "sends a message".
  *
  * Every workflow that wants to tell somebody something calls this with
- * `ctx.run("broadcast", …)` instead of each talking to a chat app itself. On
- * a real runner this is where `ctx.telegram.send` would go; here the message
- * is a row in `feed`, which the Mission control view shows as the live feed.
+ * `ctx.run("broadcast", …)` instead of each talking to a chat app itself. It
+ * writes a row in `feed` (Mission control's live feed) and posts the line to
+ * Discord through the `discord:launch-chat` credential — which the demo's
+ * sandbox answers instead of Discord, so the Outbox view keeps a copy.
  * Open any run of it to see which workflow called it — the run page links
  * the parent, and the parent's page lists this as a workflow it ran.
  *
@@ -17,7 +19,9 @@ import { defineWorkflow, manual } from "../../../src/core/define.ts";
  */
 
 interface Message {
-  kind: "space" | "quake" | "market" | "news" | "launch" | "guestbook" | "hello";
+  kind:
+    | "space" | "quake" | "market" | "news" | "launch" | "guestbook" | "hello"
+    | "rocket" | "aurora" | "weather" | "code" | "uplink" | "briefing" | "agent";
   headline: string;
   detail?: string;
   tone?: "plain" | "good" | "bad" | "warn";
@@ -25,9 +29,11 @@ interface Message {
   source?: string;
 }
 
+const discord = defineCredential("discord", "launch-chat");
+
 export default defineWorkflow<Message | undefined>({
   name: "broadcast",
-  description: "Called by the other workflows to post to the live feed — where a real runner would message Telegram.",
+  description: "Called by the other workflows: posts to the live feed and to Discord (answered by the demo's sandbox).",
   trigger: manual(),
   onOverlap: "queue",
   timeoutMs: 15_000,
@@ -54,6 +60,13 @@ export default defineWorkflow<Message | undefined>({
       }).row,
       { input: msg },
     );
+
+    await ctx.step("post to Discord", async () => {
+      const line = [msg.headline, msg.detail].filter(Boolean).join("\n");
+      await ctx.discord.send(line, { webhookUrl: discord.webhook_url, username: "Mission control" });
+      keepCopy(ctx, msg.source ?? "broadcast", "discord", "#launch-chat", line);
+      return { sent: true };
+    });
 
     return { posted: msg.headline, id: row.id };
   },

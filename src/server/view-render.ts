@@ -46,6 +46,7 @@ import { html, raw } from "hono/html";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { ControlDef, Panel, StatItem, Tone, ViewDef } from "../core/views.ts";
 import { choices, PERIOD_KEYS, PERIOD_LABELS } from "../core/views.ts";
+import { WORLD } from "./world-dots.ts";
 
 /** The most series one chart may carry. See the header for why it is three. */
 export const MAX_SERIES = 3;
@@ -181,6 +182,42 @@ color:var(--faint);font-weight:600;background:var(--sunk);padding:7px 14px;white
 /* A date or an amount would rather make its table scroll than wrap in half. */
 .vtable .m{font-family:var(--mono);font-size:12px;white-space:nowrap}
 .vscroll{overflow-x:auto}
+
+/* ---- views: links in a table ----
+   A button in a row is the same small box wherever it is; a run of them in one
+   cell (Approve · Scrub) sits on one line. */
+.vtable a.vbtn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:7px;
+border:1px solid var(--border);background:var(--panel-2);color:var(--fg);font-size:12px;
+white-space:nowrap;text-decoration:none}
+.vtable a.vbtn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ---- views: map ----
+   Land is a grid of dots in the faintest ink on the page, so anything plotted
+   on it is the loudest thing there. Points keep the status colours' meaning:
+   a tone, never a series. */
+.vmap{padding:10px 10px 4px}
+.vmap svg{display:block;width:100%;height:auto}
+.vmap .land{fill:none;stroke:var(--faint);stroke-opacity:.38;stroke-width:5.2;stroke-linecap:round}
+.vmap .trail{fill:none;stroke:var(--s1);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;
+stroke-opacity:.7;stroke-dasharray:1 8}
+.vmap .pt{fill:var(--s1);fill-opacity:.8;stroke:var(--panel);stroke-width:2.5}
+.vmap .pt.good{fill:var(--green)}.vmap .pt.bad{fill:var(--red)}.vmap .pt.warn{fill:var(--yellow)}
+.vmap .ring{fill:none;stroke:var(--s1);stroke-width:3;transform-box:fill-box;transform-origin:center;
+animation:vring 2.4s ease-out infinite}
+.vmap .ring.good{stroke:var(--green)}.vmap .ring.bad{stroke:var(--red)}.vmap .ring.warn{stroke:var(--yellow)}
+@keyframes vring{from{transform:scale(1);opacity:.9}to{transform:scale(3.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.vmap .ring{animation:none;opacity:.5}}
+
+/* ---- views: form ----
+   The boxes and the button are the filter row's boxes, so a page that has
+   both does not have two kinds of input on it. */
+.vform{--vh:36px;display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:14px}
+.vform label{display:flex;flex-direction:column;gap:3px;flex:1 1 180px;min-width:0}
+.vform label>span{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.vform input{background:var(--sunk);border:1px solid var(--border);color:var(--fg);border-radius:8px;
+padding:0 11px;height:var(--vh);font:13px var(--sans);min-width:0;width:100%;box-sizing:border-box}
+.vform input:focus{outline:none;border-color:var(--accent)}
+.vform .btn{height:var(--vh);padding:0 16px;border-radius:8px;font:600 13px var(--sans)}
 
 /* ---- views: share links ---- */
 /* Collapsed by default, because minting a link is something you do once and
@@ -445,13 +482,151 @@ function rowsPanel(panel: Extract<Panel, { kind: "rows" }>) {
                       .filter(Boolean)
                       .join(" ");
                     const cell = row[c.key];
-                    return html`<td class="${cls}">${cell === null || cell === undefined ? "—" : String(cell)}</td>`;
+                    const text = cell === null || cell === undefined ? "—" : String(cell);
+                    const url = c.href ? linkable(row[c.href]) : null;
+                    return html`<td class="${cls}">${url
+                      ? html`<a href="${url}" class="${c.button ? "vbtn" : ""}">${text}</a>`
+                      : text}</td>`;
                   })}
                 </tr>`,
               )}
             </tbody>
           </table>
         </div>`,
+  );
+}
+
+/**
+ * Only a path on this runner or an https URL becomes a link. A row can come
+ * from a table that a share link, a webhook or an agent wrote, so the value
+ * is not trusted to be a URL at all: `javascript:` and friends print as text.
+ */
+function linkable(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return /^\/(?!\/)/.test(value) || /^https:\/\//.test(value) ? value : null;
+}
+
+/*
+ * The map's projection: plain equirectangular, cropped to the mask's rows
+ * (85°N to 60°S — the far south is a band of ice nobody plots on). Ten units
+ * per mask cell, so every land dot sits on a whole number and the path stays
+ * short.
+ */
+const MAP_UNIT = 10;
+const MAP_W = WORLD.cols * MAP_UNIT;
+const MAP_H = WORLD.rows.length * MAP_UNIT;
+const mapX = (lon: number) => ((lon + 180) / WORLD.step) * MAP_UNIT;
+const mapY = (lat: number) => ((WORLD.top - lat) / WORLD.step) * MAP_UNIT;
+const onMap = (p: { lat: number; lon: number }) =>
+  Number.isFinite(p.lat) && Number.isFinite(p.lon) &&
+  p.lat <= WORLD.top && p.lat >= WORLD.top - WORLD.rows.length * WORLD.step &&
+  p.lon >= -180 && p.lon <= 180;
+
+/** Every land cell as a zero-length round-capped stroke: one path, ~25 KB, built once. */
+const LAND_PATH = WORLD.rows
+  .flatMap((hex, r) =>
+    [...hex].flatMap((digit, i) => {
+      const nibble = parseInt(digit, 16);
+      const out: string[] = [];
+      for (let b = 0; b < 4; b++) {
+        if (nibble & (8 >> b)) out.push(`M${(i * 4 + b) * MAP_UNIT + 5} ${r * MAP_UNIT + 5}h0`);
+      }
+      return out;
+    }),
+  )
+  .join("");
+
+/** A track split wherever it crosses the date line, so it never streaks across the map. */
+function trailSegments(path: { lat: number; lon: number }[]): string[] {
+  const segments: string[] = [];
+  let current: string[] = [];
+  let prev: { lat: number; lon: number } | null = null;
+  for (const p of path) {
+    if (!onMap(p)) { prev = null; if (current.length > 1) segments.push(current.join(" ")); current = []; continue; }
+    if (prev && Math.abs(p.lon - prev.lon) > 180) {
+      if (current.length > 1) segments.push(current.join(" "));
+      current = [];
+    }
+    current.push(`${mapX(p.lon).toFixed(1)},${mapY(p.lat).toFixed(1)}`);
+    prev = p;
+  }
+  if (current.length > 1) segments.push(current.join(" "));
+  return segments;
+}
+
+function mapPanel(panel: Extract<Panel, { kind: "map" }>) {
+  const drawn = panel.points.filter(onMap);
+  const trails = (panel.paths ?? []).flatMap(trailSegments);
+  // Biggest first, so a small dot is never hidden under a large one.
+  const order = [...drawn].sort((a, b) => (b.size ?? 1) - (a.size ?? 1));
+  const radius = (p: { size?: number }) => 7 + Math.min(4, Math.max(1, p.size ?? 1)) * 4;
+  return card(
+    panel.title,
+    panel.note,
+    html`<div class="vmap">
+        <svg viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${panel.title ?? "Map"}">
+          <path class="land" d="${LAND_PATH}" />
+          ${trails.map((pts) => html`<polyline class="trail" points="${pts}" />`)}
+          ${order.map((p) => {
+            const x = mapX(p.lon).toFixed(1);
+            const y = mapY(p.lat).toFixed(1);
+            const tone = toneClass(p.tone);
+            return html`<g>
+              ${p.pulse ? html`<circle class="ring ${tone}" cx="${x}" cy="${y}" r="${radius(p)}" />` : ""}
+              <circle class="pt ${tone}" cx="${x}" cy="${y}" r="${radius(p)}"><title>${p.label}</title></circle>
+            </g>`;
+          })}
+        </svg>
+      </div>
+      ${panel.points.length === 0
+        ? html`<div class="vempty">${panel.empty ?? "Nothing to plot yet."}</div>`
+        : html`<details class="vtwin">
+            <summary>Show the places</summary>
+            <div class="vscroll">
+              <table class="vtable">
+                <thead><tr><th></th><th class="r">Lat</th><th class="r">Lon</th></tr></thead>
+                <tbody>
+                  ${panel.points.map(
+                    (p) => html`<tr>
+                      <td>${p.label}</td>
+                      <td class="r m">${Number.isFinite(p.lat) ? p.lat.toFixed(2) : "—"}</td>
+                      <td class="r m">${Number.isFinite(p.lon) ? p.lon.toFixed(2) : "—"}</td>
+                    </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </details>`}`,
+  );
+}
+
+/**
+ * A GET form aimed at one of this runner's webhooks. `form()` already refused
+ * any other action; checked again here because a panel is plain data and a
+ * view could build the object by hand.
+ */
+function formPanel(panel: Extract<Panel, { kind: "form" }>) {
+  if (!/^\/hooks\/[A-Za-z0-9/_-]+$/.test(panel.action)) {
+    throw new Error(`a form's action must be "/hooks/<path>" — got "${panel.action}"`);
+  }
+  return card(
+    panel.title,
+    panel.note,
+    html`<form class="vform" method="get" action="${panel.action}">
+      ${panel.fields.map(
+        (f) => html`<label>
+          <span>${f.label}</span>
+          <input
+            name="${f.name}"
+            autocomplete="off"
+            ${f.placeholder ? html`placeholder="${f.placeholder}"` : ""}
+            ${f.max ? html`maxlength="${f.max}"` : ""}
+            ${f.required ? raw("required") : ""}
+          />
+        </label>`,
+      )}
+      <button class="btn primary" type="submit">${panel.submit ?? "Send"}</button>
+    </form>`,
   );
 }
 
@@ -490,6 +665,10 @@ export function renderPanels(panels: Panel[]) {
           return rowsPanel(panel);
         case "note":
           return card(panel.title, undefined, html`<div class="vbody"><p class="vnote">${panel.body}</p></div>`);
+        case "map":
+          return mapPanel(panel);
+        case "form":
+          return formPanel(panel);
       }
     } catch (err) {
       return card(

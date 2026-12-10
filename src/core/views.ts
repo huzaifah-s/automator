@@ -85,9 +85,42 @@ export interface RowColumn {
   align?: "left" | "right";
   /** Renders the cell in the monospace face — ids, dates, amounts. */
   mono?: boolean;
+  /**
+   * The key of the datum field holding a URL, which turns this cell into a
+   * link. Only a path on this runner ("/hooks/…", "/runs/…") or an https URL
+   * is linked; anything else prints as plain text, so a row read from a
+   * table somebody else wrote cannot smuggle a `javascript:` link onto the page.
+   */
+  href?: string;
+  /** Draws the link as a small button rather than underlined text. */
+  button?: boolean;
 }
 
 export type RowDatum = Record<string, string | number | null | undefined>;
+
+/** One dot on a `map` panel. */
+export interface MapPoint {
+  lat: number;
+  lon: number;
+  /** The tooltip, and the label in the table twin. */
+  label: string;
+  /** Status colours as everywhere else; plain is the first series colour. */
+  tone?: Tone;
+  /** 1 (default) to 4 — a radius step, not a unit. */
+  size?: number;
+  /** A ring that keeps expanding: for the one point that is happening now. */
+  pulse?: boolean;
+}
+
+/** One field of a `form` panel. Every field is a single-line text box. */
+export interface FormField {
+  name: string;
+  label: string;
+  placeholder?: string;
+  /** Characters the box accepts. The webhook's schema is still the real check. */
+  max?: number;
+  required?: boolean;
+}
 
 export type Panel =
   | { kind: "stats"; items: StatItem[] }
@@ -110,7 +143,25 @@ export type Panel =
       data: RowDatum[];
       empty?: string;
     }
-  | { kind: "note"; title?: string; body: string };
+  | { kind: "note"; title?: string; body: string }
+  | {
+      kind: "map";
+      title?: string;
+      note?: string;
+      points: MapPoint[];
+      /** Lines drawn under the points, oldest first — a track, a route. */
+      paths?: { lat: number; lon: number }[][];
+      empty?: string;
+    }
+  | {
+      kind: "form";
+      title?: string;
+      note?: string;
+      /** A webhook on this runner: "/hooks/<path>". Nothing else is accepted. */
+      action: string;
+      fields: FormField[];
+      submit?: string;
+    };
 
 /** A row of KPI tiles. */
 export function stats(items: StatItem[]): Panel {
@@ -164,6 +215,42 @@ export function rows(args: {
 /** A paragraph. For the sentence that explains what the panel above means. */
 export function note(args: { title?: string; body: string }): Panel {
   return { kind: "note", ...args };
+}
+
+/**
+ * Points on a dotted world map — where something is, or was. Drawn from a
+ * land mask built into the runner, so it needs no tile server and no network.
+ * Points off the map (|lat| > 85, or not numbers) are left out of the drawing
+ * and kept in the table twin.
+ */
+export function map(args: {
+  title?: string;
+  note?: string;
+  points: MapPoint[];
+  paths?: { lat: number; lon: number }[][];
+  empty?: string;
+}): Panel {
+  return { kind: "map", ...args };
+}
+
+/**
+ * A form that starts a workflow: its fields go to a GET webhook on this
+ * runner as the query string, so the hook's own `schema` decides what is
+ * accepted, exactly as it does for any other caller. The browser goes to
+ * whatever the hook answers. A webhook that needs `WEBHOOK_SECRET` refuses
+ * it — a form cannot carry the secret, which is the point.
+ */
+export function form(args: {
+  title?: string;
+  note?: string;
+  action: string;
+  fields: FormField[];
+  submit?: string;
+}): Panel {
+  if (!/^\/hooks\/[A-Za-z0-9/_-]+$/.test(args.action)) {
+    throw new Error(`a form's action must be a webhook on this runner, "/hooks/<path>" — got "${args.action}"`);
+  }
+  return { kind: "form", ...args };
 }
 
 /* --------------------------------------------------------------- controls */

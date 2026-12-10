@@ -1654,11 +1654,29 @@ tables. Three things about it:
 
 ### What a view can draw
 
-Five panel builders, and no others: `stats` (a row of KPI tiles), `bars` (a
+Seven panel builders, and no others: `stats` (a row of KPI tiles), `bars` (a
 ranked breakdown), `series` (a grouped column chart over time), `rows` (a
-table), `note` (a paragraph). Panels are plain data — no field is ever a
-function — which is what lets `GET /api/views/<name>` serve the same page as
-JSON without a second code path.
+table), `note` (a paragraph), `map` (points and tracks on a dotted world map)
+and `form` (a form that starts a workflow). Panels are plain data — no field is
+ever a function — which is what lets `GET /api/views/<name>` serve the same
+page as JSON without a second code path.
+
+**`map`** draws latitude/longitude points (a `tone`, a `size` from 1 to 4, and
+`pulse` for the one thing happening now) and `paths` (a track, split where it
+crosses the date line) over a land mask built into the runner — Natural Earth
+on a 2.5° grid, so it needs no tile server and no network. Its table twin lists
+every point.
+
+**`form`** is a GET form aimed at one of this runner's webhooks, and nothing
+else: `action` must be `/hooks/<path>`, so the hook's `schema` and `filter`
+judge it like any other caller. A hook that needs `WEBHOOK_SECRET` refuses it,
+which is right — a form cannot carry the secret. The page's background refresh
+leaves a form alone while anything is typed in it.
+
+**Links in a table.** A `rows` column with `href: "<key>"` links its cell to
+the URL in that field of the row, drawn as a small button with `button: true`.
+Only a path on this runner or an `https://` URL becomes a link; anything else
+— a `javascript:` URL in a row somebody else wrote — prints as text.
 
 `series` carries at most three series and refuses a fourth rather than
 inventing a colour nobody can tell from the third; fold the tail into one

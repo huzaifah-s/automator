@@ -1130,6 +1130,9 @@ const SCRIPT = (seconds: number) => `
     if (document.querySelector(".pauser > .askpause:checked")) busy = true;
     // And a finger or a mouse still down on the flow canvas.
     if (gesture) busy = true;
+    // A view's form with something typed in it, focused or not: the swap
+    // would hand back empty boxes and lose the half-written message.
+    document.querySelectorAll(".vform input").forEach(function (i) { if (i.value) busy = true; });
     if (!document.hidden && !busy) {
       try {
         var res = await fetch(location.href, { credentials: "same-origin" });

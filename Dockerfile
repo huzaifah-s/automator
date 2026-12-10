@@ -28,6 +28,9 @@ COPY --chown=bun:bun src ./src
 COPY --chown=bun:bun workflows ./workflows
 COPY --chown=bun:bun tables ./tables
 COPY --chown=bun:bun views ./views
+# The public demo's own workflows, tables and views (demo/README.md). Inert
+# unless WORKFLOWS_DIR/TABLES_DIR/VIEWS_DIR point at them; a few kilobytes.
+COPY --chown=bun:bun demo ./demo
 
 RUN mkdir -p /data && chown bun:bun /data
 USER bun

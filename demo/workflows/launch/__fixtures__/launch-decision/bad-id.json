@@ -1,0 +1,8 @@
+{
+  "expect": "reject",
+  "note": "A hand-edited link: the id is not a uuid, so no claim is ever attempted.",
+  "body": {
+    "id": "1",
+    "decision": "go"
+  }
+}

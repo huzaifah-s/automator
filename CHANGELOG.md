@@ -6,6 +6,56 @@ Entries record the *reasoning*, not just the diff — `git log` already has the
 diff. If a change settled a question, say what was settled and what the losing
 option was, so nobody relitigates it from scratch.
 
+## 2026-12-10
+
+### A public demo: a second deployment anyone may open
+
+To show somebody what automator does without handing them the real runner.
+`demo/` holds its own workflows, tables and views: an ISS tracker, an
+earthquake poll, a crypto swing alarm, a Hacker News radar, a guestbook form
+and a pretend launch pad whose Go / Scrub links resume a run, all on keyless
+public APIs and all feeding a Mission control view with a live map. The same
+image runs it with `DEMO=1` and `WORKFLOWS_DIR`/`TABLES_DIR`/`VIEWS_DIR`
+pointed at `demo/` (`docker-compose.demo.yml`).
+
+Rejected: per-visitor copies, the way Close's demo works. Close demos a data
+app, where each visitor needs their own inbox to play with. Here the point is
+watching scheduled workflows do real work, and a copy per visitor would start
+empty and run nothing; one shared runner that has been ticking for days shows
+far more. Also rejected: demo workflows inside the real runner. One public
+route would sit beside the real credentials, and one mistake in the guard
+would expose them.
+
+`DEMO=1` (src/server/demo.ts) is what makes the deployment safe to open: no
+password, writes are an allowlist (Run now, Resume, Replay, webhooks), MCP
+answers 404, and runs and hooks are rate-limited per IP. An allowlist and not a
+denylist, so a route added later is refused until somebody decides otherwise.
+It refuses to boot with `DASHBOARD_WRITE=1`. The compose file has no
+`env_file`, so the real `.env` can never reach it.
+
+In demo mode a browser that opens a webhook URL (a form, a Go link) is sent on
+to the run it started, or to the workflow page when the hook rejected or
+ignored the request, instead of being shown raw JSON. Only in demo mode: a real
+caller of a real hook is a program and wants the JSON.
+
+### Views: `map`, `form`, and links in tables
+
+Built for the demo, but plain panel builders any view may use.
+
+`map` draws points and tracks over a dotted world. The land mask is committed
+(src/server/world-dots.ts, Natural Earth on a 2.5° grid, 3 KB) rather than
+fetched from a tile server, so a view needs no network and no third party sees
+who opened it.
+
+`form` may only point at `/hooks/<path>` on the same runner, so a form is just
+another webhook caller and the hook's `schema` and `filter` judge it. Rejected:
+forms that write a table row directly. That would be a second write path that
+skips validation.
+
+A `rows` column with `href` links its cell, and only to a path on the runner or
+an `https://` URL, so a `javascript:` URL in a row a stranger wrote prints as
+text.
+
 ## 2026-12-04
 
 ### Ops: a daily check on the origin certificates, after they expired unnoticed

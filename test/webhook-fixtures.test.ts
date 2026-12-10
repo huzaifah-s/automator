@@ -29,7 +29,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 // Importing a workflow imports the core, and the core opens the database at
 // import. Pointed somewhere disposable before the first import, so a test run
@@ -37,8 +37,21 @@ import { basename, dirname, join, resolve } from "node:path";
 // ordering possible; a static import would be hoisted above it.
 process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), "automator-test-")), "test.db");
 
-const root = resolve(import.meta.dir, "../workflows");
-const sources = (await Array.fromAsync(new Bun.Glob("**/*.ts").scan({ cwd: root }))).sort();
+// The public demo's workflows (demo/workflows, see demo/README.md) are
+// webhooks like any other and get the same check. Each root keeps the same
+// layout, and every name below is the path from the repository root.
+const repo = resolve(import.meta.dir, "..");
+const ROOTS = ["workflows", "demo/workflows"].map((r) => join(repo, r));
+const sources = (
+  await Promise.all(
+    ROOTS.map(async (root) =>
+      (await Array.fromAsync(new Bun.Glob("**/*.ts").scan({ cwd: root }))).map((f) => join(root, f)),
+    ),
+  )
+)
+  .flat()
+  .map((abs) => relative(repo, abs))
+  .sort();
 
 // A signature checker refuses to be built without its secret, at import — the
 // right call for the server, where a check keyed on nothing is a check anyone
@@ -47,7 +60,7 @@ const sources = (await Array.fromAsync(new Bun.Glob("**/*.ts").scan({ cwd: root 
 // holds: the test then runs the same on a fresh clone as on a laptop with
 // every credential, and a real secret never enters the process to leak.
 for (const file of sources) {
-  const text = await Bun.file(join(root, file)).text();
+  const text = await Bun.file(join(repo, file)).text();
   for (const block of text.matchAll(/defineSecrets\(\{([\s\S]*?)\}\)/g)) {
     for (const [, key] of block[1]!.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*:/gm)) {
       process.env[key!] = `test-placeholder-${"x".repeat(48)}`;
@@ -64,7 +77,7 @@ interface Fixture {
   body: unknown;
 }
 
-/** Every workflow file the loader would load, by its path under workflows/. */
+/** Every workflow file the loader would load, by its path from the repository root. */
 const files = sources.filter(
   (f) => !basename(f).startsWith("_") && !/\.(test|spec|d)\.ts$/.test(f),
 );
@@ -78,7 +91,7 @@ type Webhook = {
 
 const webhooks = new Map<string, Webhook>();
 for (const file of files) {
-  const mod = await import(join(root, file));
+  const mod = await import(join(repo, file));
   const def = mod.default;
   if (def?.trigger?.kind !== "webhook") continue;
   webhooks.set(file.replace(/\.ts$/, ""), {
@@ -89,10 +102,19 @@ for (const file of files) {
   });
 }
 
-const fixtures = (await Array.fromAsync(new Bun.Glob("**/__fixtures__/*/*.json").scan({ cwd: root })))
+const fixtures = (
+  await Promise.all(
+    ROOTS.map(async (root) =>
+      (await Array.fromAsync(new Bun.Glob("**/__fixtures__/*/*.json").scan({ cwd: root }))).map((f) =>
+        relative(repo, join(root, f)),
+      ),
+    ),
+  )
+)
+  .flat()
   .sort()
   .map((path) => {
-    // workflows/<folder>/__fixtures__/<file>/<sample>.json → <folder>/<file>
+    // workflows/<folder>/__fixtures__/<file>/<sample>.json → workflows/<folder>/<file>
     const owner = join(dirname(dirname(dirname(path))), basename(dirname(path)));
     return { path, owner };
   });
@@ -107,13 +129,13 @@ function issues(error: unknown): string {
 describe("webhook fixtures", () => {
   for (const { path, owner } of fixtures) {
     test(`${owner} › ${basename(path, ".json")}`, async () => {
-      const where = `workflows/${path}`;
+      const where = path;
       const wf = webhooks.get(owner);
       // A folder that matches no webhook is a typo or a renamed file, and a
       // sample nobody runs is worse than none: it reads as coverage.
-      if (!wf) throw new Error(`${where}: no webhook workflow at workflows/${owner}.ts`);
+      if (!wf) throw new Error(`${where}: no webhook workflow at ${owner}.ts`);
 
-      const fixture = (await Bun.file(join(root, path)).json()) as Fixture;
+      const fixture = (await Bun.file(join(repo, path)).json()) as Fixture;
       if (!["run", "ignore", "reject"].includes(fixture.expect)) {
         throw new Error(`${where}: "expect" must be run, ignore or reject`);
       }
@@ -153,7 +175,7 @@ describe("webhook fixtures", () => {
   test("every webhook has a sample it runs", async () => {
     const running = new Set<string>();
     for (const { path, owner } of fixtures) {
-      const fixture = (await Bun.file(join(root, path)).json()) as Fixture;
+      const fixture = (await Bun.file(join(repo, path)).json()) as Fixture;
       if (fixture.expect === "run") running.add(owner);
     }
     const missing = [...webhooks.keys()].filter((owner) => !running.has(owner));

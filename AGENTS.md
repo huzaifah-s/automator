@@ -104,6 +104,12 @@ views/             read-only pages — one file per view, `defineView()` as the
                    A view only reads, so it hot-reloads like a workflow. See
                    "Views" below. (Its share links may *write*, to the tables
                    its `entry` names — the server does that, never `load()`.)
+demo/              the public demo's own workflows/, tables/ and views/
+                   (demo/README.md) — loaded only by a DEMO=1 deployment
+                   that points WORKFLOWS_DIR/TABLES_DIR/VIEWS_DIR at them.
+                   src/server/demo.ts is what DEMO=1 changes; its writes
+                   are an allowlist, so a new POST route is refused there
+                   until it is added on purpose.
 workflows/         user workflows — the only directory most changes touch
                    subdirectories just group them: workflows/pblsh/thing.ts
                    loads the same way, and names stay global and flat.

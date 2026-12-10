@@ -1,0 +1,8 @@
+{
+  "expect": "reject",
+  "note": "A name over 40 characters is refused by the schema before any run — the demo's example of a rejected delivery.",
+  "body": {
+    "name": "A name that goes on far longer than forty characters",
+    "message": "hi"
+  }
+}

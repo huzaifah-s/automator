@@ -1,0 +1,8 @@
+{
+  "expect": "reject",
+  "note": "An empty message box.",
+  "body": {
+    "name": "Cikgu Contoh",
+    "message": ""
+  }
+}

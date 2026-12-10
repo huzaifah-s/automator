@@ -1,0 +1,50 @@
+# The public demo — a second, separate deployment of this image. See
+# demo/README.md for what it is and README "The public demo" for why.
+#
+# Standalone on purpose (not an override of docker-compose.yml): it has its own
+# volume, so its database can never be the real runner's, and NO env_file, so
+# nothing from the real runner's .env — a bot token, an alert channel — can
+# reach a box that strangers press buttons on. Everything it needs is below.
+#
+#   docker compose -f docker-compose.demo.yml up -d --build
+services:
+  automator-demo:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 30s
+    # Nine small workflows and two views. The real runner's ceiling is 768m;
+    # this one has no agent, no Telegram session and no Claude Code runs.
+    mem_limit: 384m
+    expose:
+      - "3000"
+    environment:
+      DEMO: "1"
+      TZ: UTC
+      WORKFLOWS_DIR: ./demo/workflows
+      TABLES_DIR: ./demo/tables
+      VIEWS_DIR: ./demo/views
+      # The ISS alone is 720 runs a day; three days of history is plenty to
+      # explore and keeps /data small.
+      RUN_RETENTION_DAYS: "3"
+      DEMO_START: /views/mission-control
+      DEMO_CTA_URL: ${DEMO_CTA_URL:-}
+      DEMO_CTA_LABEL: ${DEMO_CTA_LABEL:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      # Optional. With a key, hn-radar and the guestbook write their lines with
+      # Claude (Haiku, a few calls an hour); without one they use stock lines.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - automator-demo-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  automator-demo-data:

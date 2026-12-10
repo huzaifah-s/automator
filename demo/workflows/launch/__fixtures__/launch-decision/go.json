@@ -1,0 +1,8 @@
+{
+  "expect": "run",
+  "note": "A Go link from the Launch pad.",
+  "body": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "decision": "go"
+  }
+}

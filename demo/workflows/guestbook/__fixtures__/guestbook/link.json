@@ -1,0 +1,9 @@
+{
+  "expect": "ignore",
+  "reason": "links are not allowed in the guestbook",
+  "note": "A link passes the schema but the filter turns it away — the demo's example of an ignored delivery.",
+  "body": {
+    "name": "Spam Contoh",
+    "message": "great tool, also visit example.com for cheap stuff"
+  }
+}

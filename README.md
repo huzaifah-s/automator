@@ -3379,6 +3379,39 @@ workflows` layer re-runs, measured at 0.78s. Add Coolify's own overhead — clon
 image swap, health check — and expect a handful of seconds end to end, with the
 app down for about two of them.
 
+## The public demo
+
+A second deployment of the same image that anyone may open — the way to show
+somebody what this is without handing them your runner. Its workflows, tables
+and views live in `demo/` (see [demo/README.md](demo/README.md)): an ISS
+tracker, an earthquake poll, a crypto swing alarm, a Hacker News radar, a
+guestbook form and a pretend launch pad with Go / Scrub approval links, all on
+keyless public APIs, all feeding a Mission control view with a live map.
+
+`DEMO=1` is what makes a deployment safe to open:
+
+- **No password.** The dashboard is public; `DASHBOARD_USER`/`DASHBOARD_PASS`
+  are ignored.
+- **Writes are an allowlist**: Run now, Resume, Replay and webhooks. Everything
+  else that is not a read — credentials, secrets, variables, pausing, table
+  rows, share links, MCP tokens — answers 403, and the dashboard hides those
+  buttons. An allowlist, so a route added later is refused until somebody
+  decides otherwise.
+- **MCP is off** (404).
+- **Rate limits per address**: 8 runs and 20 webhook calls a minute, 90 runs a
+  minute across everyone — the APIs behind the workflows rate-limit *us*.
+- **A browser following a webhook lands on the dashboard**: on the run it
+  started, or on the workflow page that explains why it was ignored or
+  refused. Only in the demo — on a real runner the person clicking an approval
+  link usually has no dashboard password.
+- `DEMO=1` with `DASHBOARD_WRITE=1` refuses to boot.
+
+A banner on every page says it is live and what a visitor can do;
+`DEMO_START` (a path) is its "Start here" link and `DEMO_CTA_URL` /
+`DEMO_CTA_LABEL` its button. Deploy it with `docker-compose.demo.yml`, which
+has its own volume and no `env_file`, so nothing from the real runner's
+environment can reach it.
+
 ## Trade-offs
 
 Worth knowing before you commit:

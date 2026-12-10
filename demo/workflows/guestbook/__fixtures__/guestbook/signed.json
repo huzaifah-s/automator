@@ -1,0 +1,9 @@
+{
+  "expect": "run",
+  "note": "The Guestbook view's form, all three boxes filled.",
+  "body": {
+    "name": "Cikgu Contoh",
+    "from": "Kuala Lumpur",
+    "message": "Lovely demo, the run page is my favourite bit."
+  }
+}

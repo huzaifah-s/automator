@@ -1,0 +1,9 @@
+{
+  "expect": "run",
+  "note": "The From box left empty: a form sends it as an empty string, which reads as no place.",
+  "body": {
+    "name": "Cikgu Contoh",
+    "from": "",
+    "message": "Hello from nowhere in particular"
+  }
+}

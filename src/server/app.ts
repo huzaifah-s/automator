@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
 import { basicAuth } from "hono/basic-auth";
+import { checkDemoConfig, demoGuard, isDemo } from "./demo.ts";
 import { HTTPException } from "hono/http-exception";
 import { logger as httpLogger } from "hono/logger";
 import { store } from "../core/db.ts";
@@ -193,6 +194,13 @@ export function createApp(registry: Registry): Hono {
   const workflowsDir = process.env.WORKFLOWS_DIR ?? "./workflows";
 
   if (process.env.LOG_LEVEL === "debug") app.use("*", httpLogger());
+
+  // First, so it stands in front of every route — webhooks and MCP included,
+  // which are registered before the dashboard's own auth. See demo.ts.
+  if (isDemo()) {
+    checkDemoConfig();
+    app.use("*", demoGuard(registry));
+  }
 
   /* ---------------------------------------------------------- liveness */
 
@@ -934,7 +942,9 @@ export function createApp(registry: Registry): Hono {
 
   const user = process.env.DASHBOARD_USER;
   const pass = process.env.DASHBOARD_PASS;
-  if (user && pass) {
+  // A demo is public on purpose; a password left in its environment would
+  // only put a prompt in front of the thing being shown.
+  if (user && pass && !isDemo()) {
     const credentials = basicAuth({ username: user, password: pass });
 
     // basicAuth throws its own 401 with an octet-stream body, which a browser
@@ -989,7 +999,7 @@ export function createApp(registry: Registry): Hono {
       "/api/*",
     ])
       app.use(p, auth);
-  } else {
+  } else if (!isDemo()) {
     log.warn("DASHBOARD_USER / DASHBOARD_PASS are not set — the dashboard is public");
   }
 

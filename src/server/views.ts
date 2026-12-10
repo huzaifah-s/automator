@@ -779,6 +779,30 @@ details.item>summary{flex-wrap:wrap}
 .logline>:last-child{flex:1 1 100%}
 .fbox>summary .fopen,.fbox>summary .fclose{display:none}
 }
+/* ---- the public demo (DEMO=1) ----
+   The banner sits inside the sticky header, so it stays in view the way the
+   tabs do. In the demo every POST form the guard would refuse is hidden — an
+   attribute rule rather than a flag threaded through forty templates, and the
+   guard in demo.ts is still what refuses them: this only spares a visitor a
+   button that answers 403. What stays: Run now (/workflows/x/run) and a run's
+   Resume and Replay (/runs/…). */
+.demobar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:10px 0 0;padding:9px 13px;
+border-radius:10px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
+font-size:12.5px;color:var(--fg)}
+.demobar .live{display:inline-flex;align-items:center;gap:7px;font-weight:700;color:var(--accent);
+text-transform:uppercase;letter-spacing:.07em;font-size:11px;white-space:nowrap}
+.demobar .live i{width:8px;height:8px;border-radius:50%;background:var(--green);
+box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 60%,transparent);animation:demopulse 2s infinite}
+@keyframes demopulse{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.demobar .live i{animation:none}}
+.demobar .say{flex:1 1 380px;color:var(--muted);line-height:1.45}
+.demobar .say b{color:var(--fg);font-weight:600}
+.demobar .go{white-space:nowrap;font-weight:600}
+.demobar .cta{padding:4px 11px;border-radius:7px;background:var(--accent);color:#fff}
+.demobar .cta:hover{text-decoration:none;filter:brightness(1.08)}
+.demo form[method="post"]:not([action$="/run"]):not([action^="/runs/"]){display:none}
+.demo .pauser{display:none}
+.demo details.vshared{display:none}
 `;
 
 /**
@@ -1226,8 +1250,8 @@ function layout(shell: Shell, body: HtmlEscapedString | Promise<HtmlEscapedStrin
 <meta name="color-scheme" content="dark light">
 <title>${title} · automator</title>
 <style>${raw(CSS)}${raw(VIEW_CSS)}</style>
-</head><body><div class="wrap"${refresh ? raw(` data-poll="${refresh}"`) : ""}>
-  <div class="top"><div class="topbar">
+</head><body${DEMO ? raw(' class="demo"') : ""}><div class="wrap"${refresh ? raw(` data-poll="${refresh}"`) : ""}>
+  <div class="top">${DEMO ? demoBanner() : ""}<div class="topbar">
     <a class="brand" href="/"><span class="mark">A</span><span>automator</span></a>
     <nav class="tabs">
       <a class="tab" href="/" ${tab === "workflows" ? raw('aria-current="page"') : ""}>Workflows${
@@ -1258,6 +1282,45 @@ function layout(shell: Shell, body: HtmlEscapedString | Promise<HtmlEscapedStrin
 </div>
 <script>${raw(SCRIPT(refresh ?? 0))}</script>
 </body></html>`;
+}
+
+/*
+ * The public demo's additions to the shell — see src/server/demo.ts for what
+ * DEMO=1 is. Read once: it is an environment setting, not something a page
+ * can change.
+ */
+const DEMO = process.env.DEMO === "1";
+
+/**
+ * One line above the tabs on every page of the demo: that it is live, what a
+ * visitor can do, and where to go first. `DEMO_START` (a path) is the "start
+ * here" link, `DEMO_CTA_URL`/`DEMO_CTA_LABEL` the way to get the real thing;
+ * both are optional, and only a path or an https URL is linked.
+ */
+function demoBanner() {
+  const start = process.env.DEMO_START;
+  const cta = process.env.DEMO_CTA_URL;
+  const safe = (u: string | undefined) => (u && (/^\/(?!\/)/.test(u) || /^https:\/\//.test(u)) ? u : null);
+  return html`<div class="demobar">
+    <span class="live"><i></i>Live demo</span>
+    <span class="say">Everything here is really running — these workflows call public APIs on their own
+      schedules. Open a run to see every step's data, press <b>Run now</b>, or replay a run.
+      Settings that change the runner are switched off.</span>
+    ${safe(start) ? html`<a class="go" href="${safe(start)}">Start here →</a>` : ""}
+    ${safe(cta) ? html`<a class="go cta" href="${safe(cta)}">${process.env.DEMO_CTA_LABEL || "Get automator"}</a>` : ""}
+  </div>`;
+}
+
+/** What a visitor sees when the demo refuses a write, or rate-limits one. */
+export function demoRefusalPage(message: string) {
+  return layout(
+    { title: "Not in the demo", tab: null },
+    html`<div class="card"><div class="empty">
+      <b>Not in the demo</b>
+      ${message}
+      <div style="margin-top:14px"><a class="btn" href="javascript:history.back()">← Back</a></div>
+    </div></div>`,
+  );
 }
 
 /**

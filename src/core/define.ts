@@ -336,3 +336,6 @@ export type {
  * definitive 4xx from an ambiguous 5xx.
  */
 export { HttpError } from "../integrations/http.ts";
+
+/** The public demo's configuration (src/server/demo.ts) — the default export of the file DEMO_SEED names. */
+export type { DemoSeed } from "../server/demo.ts";

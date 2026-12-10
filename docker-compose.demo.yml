@@ -27,6 +27,8 @@ services:
       # explore and keeps /data small.
       RUN_RETENTION_DAYS: "3"
       DEMO_START: /views/mission-control
+      # Variables, fake credentials and the public MCP tokens, rebuilt every boot.
+      DEMO_SEED: ./demo/seed.ts
       DEMO_CTA_URL: ${DEMO_CTA_URL:-}
       DEMO_CTA_LABEL: ${DEMO_CTA_LABEL:-}
       PUBLIC_URL: ${PUBLIC_URL:-}

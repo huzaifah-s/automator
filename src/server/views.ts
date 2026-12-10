@@ -8,6 +8,7 @@ import { framed, layoutFlow, placeRun, runPath, type Layout, type Placed, type W
 import type { ViewLinkRecord } from "../core/types.ts";
 import type { McpAudience } from "../core/mcp-tokens.ts";
 import { VIEW_CSS, renderControls, renderPanels } from "./view-render.ts";
+import { publishedTokens } from "./demo.ts";
 import type {
   CallRecord,
   IgnoredRecord,
@@ -801,6 +802,15 @@ box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 60%,transparent);animation:dem
 .demobar .cta{padding:4px 11px;border-radius:7px;background:var(--accent);color:#fff}
 .demobar .cta:hover{text-decoration:none;filter:brightness(1.08)}
 .demo form[method="post"]:not([action$="/run"]):not([action^="/runs/"]){display:none}
+.demotokens{margin:0 0 18px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
+border-radius:12px;background:var(--accent-soft)}
+.demotokens h2{margin:0 0 6px;font-size:15px}
+.demotokens p{margin:6px 0;font-size:12.5px;line-height:1.5}
+.demotoken{margin:10px 0;padding:10px 12px;border-radius:9px;background:var(--panel);border:1px solid var(--border, color-mix(in srgb,var(--fg) 12%,transparent))}
+.demotoken .dt-head{display:flex;gap:8px;align-items:center;margin-bottom:4px}
+.demotoken .dt-row{display:flex;gap:10px;align-items:baseline;margin-top:5px;font-size:12px}
+.demotoken .dt-row>span{flex:0 0 88px;color:var(--muted)}
+.demotoken code{word-break:break-all;user-select:all}
 .demo .pauser{display:none}
 .demo details.vshared{display:none}
 `;
@@ -1297,6 +1307,39 @@ const DEMO = process.env.DEMO === "1";
  * here" link, `DEMO_CTA_URL`/`DEMO_CTA_LABEL` the way to get the real thing;
  * both are optional, and only a path or an https URL is linked.
  */
+/**
+ * The demo's published MCP tokens, with everything needed to connect one.
+ * Shown only with DEMO=1 — on a real runner a token is shown once, at
+ * minting, and never again; these are public by design (see demo.ts).
+ */
+function demoMcpTokens(base: string) {
+  const tokens = publishedTokens();
+  if (!tokens.length) return "";
+  return html`<div class="demotokens">
+    <h2>Point your own Claude at this demo</h2>
+    <p class="muted">
+      These tokens are public on purpose — on your own runner a token is shown once, when you make it.
+      The first reads the runner (runs, failures, steps, tables); the second is the Mission control
+      agent, which can also sign the guestbook and decide a launch.
+    </p>
+    ${tokens.map(
+      (t) => html`<div class="demotoken">
+        <div class="dt-head"><b>${t.name}</b> <span class="pill">${t.scope === "read" ? "read-only" : "full"}</span></div>
+        ${t.pitch ? html`<div class="muted">${t.pitch}</div>` : ""}
+        <div class="dt-row"><span>URL</span><code class="mono">${base}/mcp/${t.id}</code></div>
+        <div class="dt-row"><span>Token</span><code class="mono">${t.token}</code></div>
+        <div class="dt-row"><span>Claude Code</span><code class="mono"
+          >claude mcp add --transport http ${clientName(t.name)} ${base}/mcp/${t.id} --header "Authorization: Bearer ${t.token}"</code
+        ></div>
+      </div>`,
+    )}
+    <p class="muted">
+      In claude.ai: <b>Add custom connector</b>, paste the URL, and add a request header
+      <code class="mono">Authorization</code> with <code class="mono">Bearer</code>, a space, and the token.
+    </p>
+  </div>`;
+}
+
 function demoBanner() {
   const start = process.env.DEMO_START;
   const cta = process.env.DEMO_CTA_URL;
@@ -3905,6 +3948,8 @@ export function mcpTokensPage(args: {
     },
     html`
       ${args.error ? html`<div class="flash">${args.error}</div>` : ""}
+
+      ${demoMcpTokens(base)}
 
       ${created
         ? html`<div class="flash quiet">

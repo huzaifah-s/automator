@@ -177,15 +177,25 @@ export function createMcpToken(
      * (src/connectors/ knows what a grant's limits mean; this file does not).
      */
     grants?: McpGrant[];
+    /**
+     * A token whose value is published on purpose, with an id of its own
+     * choosing — the public demo's (src/server/demo.ts), which prints it on
+     * its MCP tab. Never for a real runner: a token anyone can read is a
+     * password anyone can read.
+     */
+    fixed?: { token: string; id: string };
   } = {},
 ): { token: string; id: string } {
-  const { audience = "ops", tables, grants } = opts;
+  const { audience = "ops", tables, grants, fixed } = opts;
   const granted = audience === "connections" || audience === "agent";
   if (granted && !grants?.length) {
     throw new Error(audience === "agent" ? "An agent token needs its agent" : "A connections token needs at least one connection");
   }
-  const token = PREFIX + randomBytes(24).toString("hex");
-  const id = randomBytes(4).toString("hex");
+  const token = fixed?.token ?? PREFIX + randomBytes(24).toString("hex");
+  const id = fixed?.id ?? randomBytes(4).toString("hex");
+  if (fixed && (!token.startsWith(PREFIX) || !/^[0-9a-f]{8}$/.test(id))) {
+    throw new Error(`A fixed token starts with ${PREFIX} and its id is eight hex characters`);
+  }
   store.insertMcpToken({
     id,
     name,

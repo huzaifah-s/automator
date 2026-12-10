@@ -17,6 +17,7 @@ import {
   setRegistry,
 } from "./core/runner.ts";
 import { createApp } from "./server/app.ts";
+import { seedDemo } from "./server/demo.ts";
 import {
   startViewWatch,
   startWorkflowWatch,
@@ -87,6 +88,9 @@ if (args[0] === "--telegram-login") {
 // either store refuse a name the other already holds — but if one ever did,
 // loading secrets second means the encrypted, redacted value is the one left
 // standing in process.env.
+// The public demo's configuration is a seed, written before anything reads it.
+await seedDemo();
+
 const storedVariables = loadVariables();
 if (storedVariables > 0) log.info(`Loaded ${storedVariables} variable(s)`);
 

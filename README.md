@@ -3383,10 +3383,12 @@ app down for about two of them.
 
 A second deployment of the same image that anyone may open — the way to show
 somebody what this is without handing them your runner. Its workflows, tables
-and views live in `demo/` (see [demo/README.md](demo/README.md)): an ISS
-tracker, an earthquake poll, a crypto swing alarm, a Hacker News radar, a
-guestbook form and a pretend launch pad with Go / Scrub approval links, all on
-keyless public APIs, all feeding a Mission control view with a live map.
+and views live in `demo/` (see [demo/README.md](demo/README.md)): 17
+workflows on keyless public APIs — the ISS, earthquakes, real rocket launches,
+space weather, weather in 35 cities, rising GitHub repos, a pretend launch pad
+with Go / Scrub approval links, a deep-space uplink that fails on purpose —
+seven views, and a `mission-control` agent. A seed (`DEMO_SEED`) fills the
+Variables, Credentials and MCP tabs on every boot.
 
 `DEMO=1` is what makes a deployment safe to open:
 
@@ -3397,7 +3399,11 @@ keyless public APIs, all feeding a Mission control view with a live map.
   rows, share links, MCP tokens — answers 403, and the dashboard hides those
   buttons. An allowlist, so a route added later is refused until somebody
   decides otherwise.
-- **MCP is off** (404).
+- **Slack, Telegram and Discord are a sandbox**: the HTTP client answers them
+  with the real reply shape and sends nothing, so the seeded (fake)
+  credentials work and the run pages look real.
+- **MCP answers only the published tokens** from the seed (a read-only one and
+  the demo agent's), 60 calls a minute per address; every other id is 404.
 - **Rate limits per address**: 8 runs and 20 webhook calls a minute, 90 runs a
   minute across everyone — the APIs behind the workflows rate-limit *us*.
 - **A browser following a webhook lands on the dashboard**: on the run it

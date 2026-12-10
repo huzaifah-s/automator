@@ -8,6 +8,43 @@ option was, so nobody relitigates it from scratch.
 
 ## 2026-12-10
 
+### The demo, filled in: a sandbox, a seed, public MCP tokens and more to see
+
+The first demo left the Agents, Credentials, Variables and MCP tabs empty —
+the parts that most set this apart from a cron box — and had two
+views. Now: eight more workflows (real rocket launches, space weather, 35-city
+weather fanned out to child runs, rising GitHub repos, today in history, a
+deep-space uplink that fails on purpose, a daily briefing), five more views,
+and a `mission-control` agent.
+
+**Chat platforms are a sandbox at the HTTP client** (`src/integrations/sandbox.ts`).
+With `DEMO=1`, a request to slack.com, api.telegram.org or discord.com is
+answered with the platform's reply shape and never sent; so is the credential
+Test button's call. Rejected: a fake integration per platform, which would
+miss `ctx.http` written by hand and every integration added later; and
+leaving messaging out, which would hide credentials, the one thing the demo
+most needs to show. Workflows keep their own copy in an `outbox` table rather
+than the sandbox recording what it answered — the sandbox stays stateless, and
+the copy is ordinary workflow code a reader can follow.
+
+**Configuration is a seed rebuilt every boot** (`DEMO_SEED`, `demo/seed.ts`):
+credentials and secrets are wiped and re-saved, variables set, MCP tokens
+created with fixed values (`createMcpToken`'s `fixed` option, demo only).
+Rejected: seeding once into the volume, which lets anything a crash or a bug
+leaves behind live forever on a public box.
+
+**MCP is partly open.** It was 404 because a token is a key to the runner.
+Now the two tokens the seed publishes answer — one read-only over ops and
+tables, one for the demo agent — at 60 calls a minute per address, and every
+other id is still 404. What a visitor can reach with them is what the
+dashboard already shows them, plus the agent's two writes, which run the same
+workflows a click on the page runs. `config` lists credential names and
+never values.
+
+Sources rejected for the demo: Bluesky trending and Wikipedia's most-read
+list (whatever is trending on a given day can be violent or political, on a
+page selling a product), and open-notify's people-in-space (stale for months).
+
 ### A public demo: a second deployment anyone may open
 
 To show somebody what automator does without handing them the real runner.

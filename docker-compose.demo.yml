@@ -12,8 +12,8 @@ services:
     build: .
     restart: unless-stopped
     stop_grace_period: 30s
-    # Nine small workflows and two views. The real runner's ceiling is 768m;
-    # this one has no agent, no Telegram session and no Claude Code runs.
+    # Seventeen small workflows and seven views. The real runner's ceiling is
+    # 768m; this one has no Telegram session and no Claude Code runs.
     mem_limit: 384m
     expose:
       - "3000"

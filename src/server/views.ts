@@ -8,7 +8,7 @@ import { framed, layoutFlow, placeRun, runPath, type Layout, type Placed, type W
 import type { ViewLinkRecord } from "../core/types.ts";
 import type { McpAudience } from "../core/mcp-tokens.ts";
 import { VIEW_CSS, renderControls, renderPanels } from "./view-render.ts";
-import { publishedTokens } from "./demo.ts";
+import { isDemo, publishedTokens } from "./demo.ts";
 import type {
   CallRecord,
   IgnoredRecord,
@@ -3396,7 +3396,14 @@ export function credentialsPage(args: {
           </div>`
         : ""}
 
-      ${!writable
+      ${isDemo()
+        ? html`<div class="note">
+            <b>Public demo.</b> These credentials are made up and rebuilt from
+            <code class="mono">demo/seed.ts</code> every boot. The workflows really use them, but
+            Slack, Telegram and Discord are answered by a sandbox, so nothing is sent — press Test
+            to see what a real check looks like.
+          </div>`
+        : !writable
         ? html`<div class="note">
             <b>Read-only.</b> Set <code class="mono">DASHBOARD_WRITE=1</code> to add and edit
             credentials here. Without it the write surface is
@@ -4762,7 +4769,13 @@ export function variablesPage(args: {
     html`
       ${args.error ? html`<div class="flash">${args.error}</div>` : ""}
 
-      ${!writable
+      ${isDemo()
+        ? html`<div class="note">
+            <b>Public demo.</b> Rebuilt from <code class="mono">demo/seed.ts</code> every boot.
+            Workflows read these through <code class="mono">process.env</code>; on a real runner,
+            changing one takes effect on the next run, without a deploy.
+          </div>`
+        : !writable
         ? html`<div class="note">
             <b>Read-only.</b> Set <code class="mono">DASHBOARD_WRITE=1</code> to change
             variables here, or use <code class="mono">bun run variable</code>.

@@ -36,6 +36,7 @@ const WARN_DAYS = 14;
 const SITES = [
   "run.aidi.vision",
   "books.aidi.vision",
+  "demo.aidi.vision",
   "stats.aidi.vision",
   "wa.aidi.vision",
   "app.themantra.co",

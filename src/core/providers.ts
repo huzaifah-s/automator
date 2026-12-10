@@ -1,4 +1,5 @@
 import { z, type ZodTypeAny } from "zod";
+import { sandboxAnswer } from "../integrations/sandbox.ts";
 
 /**
  * What the runner knows about each platform you can connect to: which fields
@@ -79,7 +80,9 @@ async function probe(
   signal: AbortSignal,
   label: string,
 ): Promise<any> {
-  const res = await fetch(url, { ...init, signal });
+  // DEMO=1: the chat platforms' test calls get the sandbox's answer too, so
+  // a visitor pressing Test does not send the demo's fake token anywhere.
+  const res = sandboxAnswer(url, init.body ?? null) ?? (await fetch(url, { ...init, signal }));
   const body = await res.text();
 
   if (!res.ok) {

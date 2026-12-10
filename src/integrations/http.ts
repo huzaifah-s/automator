@@ -1,3 +1,5 @@
+import { sandboxAnswer } from "./sandbox.ts";
+
 export interface HttpOptions {
   headers?: Record<string, string>;
   query?: Record<string, string | number | boolean | undefined>;
@@ -264,6 +266,10 @@ async function send(
       headers["content-type"] ??= "application/json";
     }
   }
+
+  // DEMO=1 only: a chat platform is answered without sending (sandbox.ts).
+  const sandboxed = sandboxAnswer(url, payload);
+  if (sandboxed) return sandboxed;
 
   return fetch(url, {
     method,

@@ -3,9 +3,10 @@ import {
   createTelegramUser,
   type TelegramUserChat,
   type TelegramUserConnection,
+  type TelegramUserFile,
   type TelegramUserMessage,
 } from "../integrations/telegram-user.ts";
-import type { Connector, ConnectorCall } from "./types.ts";
+import type { Connector, ConnectorCall, ToolResult } from "./types.ts";
 
 /**
  * Telegram, as the account itself — read-only, and only the chats a grant
@@ -30,6 +31,10 @@ import type { Connector, ConnectorCall } from "./types.ts";
  * service account (777000), where login codes arrive, is never readable, even
  * if a folder contains it.
  *
+ * **A file is read, not kept.** `download` holds one message's photo or file
+ * in memory for the call: a picture goes back as an image, a PDF as its text
+ * row by row, a text file as text. Nothing is written to disk.
+ *
  * There are no write tools. Sending as somebody's account from an MCP client
  * is a decision of its own — an agent that sends does it through its own
  * tools, with its own rules — and should arrive as a `write` tool here only with that taken again.
@@ -48,6 +53,15 @@ const ALLOWED_TTL_MS = 60_000;
 const SEARCH_CHATS = 40;
 /** A long message is cut here; `history` around its id shows it again whole. */
 const TEXT_MAX = 1_500;
+/** Biggest file `download` fetches. */
+const DOWNLOAD_MAX = 20 * 1024 * 1024;
+/**
+ * Biggest picture `download` hands over as an image. Claude refuses an image
+ * over 5 MB, and base64 makes 3.7 MB into 5.
+ */
+const IMAGE_MAX = 3.7 * 1024 * 1024;
+/** Most text `download` returns from one file; `from_page` reads on. */
+const FILE_TEXT_MAX = 150_000;
 
 const listOf = <T extends z.ZodTypeAny>(item: T) => z.array(item).default([]);
 
@@ -190,6 +204,105 @@ const optId = (args: Record<string, unknown>, key: string) => {
   if (!Number.isInteger(n) || n <= 0) throw new Error(`\`${key}\` is a message id — a positive whole number.`);
   return n;
 };
+
+/* ------------------------------------------------------------ download */
+
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+const TEXT_TYPES = /^text\/|^application\/(json|xml|csv)\b/;
+
+/**
+ * A PDF page as lines read left to right, top to bottom. PDF.js hands text
+ * back in the order it was drawn, which for a table is often one column
+ * after another, so a price list's names and prices come apart. Grouping
+ * by height puts each row back together; a wide gap becomes " | ".
+ */
+function pageRows(content: { items: unknown[] }): string {
+  const items = content.items.flatMap((i) => {
+    const it = i as { str?: string; transform?: number[]; width?: number; height?: number };
+    return it.str?.trim() && it.transform
+      ? [{ s: it.str, x: it.transform[4]!, y: it.transform[5]!, w: it.width ?? 0, h: it.height || 8 }]
+      : [];
+  });
+  items.sort((a, b) => b.y - a.y || a.x - b.x);
+  const rows: (typeof items)[] = [];
+  for (const it of items) {
+    const row = rows.at(-1);
+    if (row && Math.abs(row[0]!.y - it.y) <= Math.max(2, it.h * 0.4)) row.push(it);
+    else rows.push([it]);
+  }
+  return rows
+    .map((row) =>
+      row
+        .sort((a, b) => a.x - b.x)
+        .reduce((line, it, n) => {
+          if (n === 0) return it.s;
+          const prev = row[n - 1]!;
+          return line + (it.x - (prev.x + prev.w) > prev.h * 1.5 ? " | " : " ") + it.s;
+        }, ""),
+    )
+    .join("\n");
+}
+
+/**
+ * A downloaded file as something a model can read: a picture as an image,
+ * a PDF as its text page by page, a text file as text. Anything else is
+ * named and refused rather than handed over as bytes nobody can read.
+ */
+async function readable(
+  file: TelegramUserFile,
+  header: string,
+  fromPage: number,
+): Promise<ToolResult> {
+  const size = `${(file.bytes.byteLength / 1024).toFixed(0)} KB`;
+  const head = `${header} — ${file.fileName ?? file.media}, ${file.mimeType}, ${size}.`;
+
+  if (IMAGE_TYPES.has(file.mimeType)) {
+    if (file.bytes.byteLength > IMAGE_MAX) {
+      return `${head} Too big to show as an image (most is ${(IMAGE_MAX / 1024 / 1024).toFixed(1)} MB).`;
+    }
+    return [
+      { type: "text", text: head },
+      { type: "image", data: Buffer.from(file.bytes).toString("base64"), mimeType: file.mimeType },
+    ];
+  }
+
+  if (file.mimeType === "application/pdf" || file.fileName?.toLowerCase().endsWith(".pdf")) {
+    const { getDocumentProxy } = await import("unpdf");
+    // verbosity 0: PDF.js warns about font quirks on stdout, and that is not ours to log.
+    const pdf = await getDocumentProxy(new Uint8Array(file.bytes), { verbosity: 0 });
+    const totalPages = pdf.numPages;
+    if (fromPage > totalPages) return `${head} It has ${totalPages} page${totalPages > 1 ? "s" : ""}.`;
+    const text: string[] = [];
+    for (let i = 1; i <= totalPages; i++) text.push(pageRows(await (await pdf.getPage(i)).getTextContent()));
+    const words = text.join("").replace(/\s+/g, "").length;
+    if (words < 20 * totalPages) {
+      // A scan, or a design export with its text turned to shapes.
+      return (
+        `${head} ${totalPages} page${totalPages > 1 ? "s" : ""}, but almost no text in it — ` +
+        "it is pictures of pages, which this tool cannot show."
+      );
+    }
+    const out: string[] = [];
+    let bytes = 0;
+    let last = fromPage - 1;
+    for (let i = fromPage - 1; i < totalPages; i++) {
+      const page = `--- page ${i + 1} ---\n${text[i]!.trim()}\n`;
+      if (bytes + page.length > FILE_TEXT_MAX && out.length > 0) break;
+      out.push(page);
+      bytes += page.length;
+      last = i + 1;
+    }
+    const more = last < totalPages ? ` Showing pages ${fromPage}–${last}; from_page=${last + 1} reads on.` : "";
+    return `${head} ${totalPages} page${totalPages > 1 ? "s" : ""}.${more}\n${out.join("")}`;
+  }
+
+  if (TEXT_TYPES.test(file.mimeType)) {
+    const text = new TextDecoder().decode(file.bytes);
+    return `${head}\n${text.length > FILE_TEXT_MAX ? `${text.slice(0, FILE_TEXT_MAX)}\n… [cut]` : text}`;
+  }
+
+  return `${head} Not a picture, PDF or text file, so there is nothing here to read it as.`;
+}
 
 /* --------------------------------------------------------------- tools */
 
@@ -340,6 +453,33 @@ export const telegramUser: Connector<Limits> = {
           "\n" +
           newest.map((m) => messageLine(m, scope.length > 1)).join("\n")
         );
+      },
+    },
+    {
+      name: "download",
+      access: "read",
+      description:
+        "Open the photo or file in one message (from history): a picture as an image, a PDF or text file as its text.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          chat: { type: ["string", "number"], description: "Chat id, or its exact name, from telegram_chats." },
+          message: { type: "number", description: "The message id, the #number history shows." },
+          from_page: { type: "number", description: "A long PDF: the page to start from. Default 1." },
+        },
+        required: ["chat", "message"],
+        additionalProperties: false,
+      },
+      async run(args, call) {
+        const chat = await needChat(args, call);
+        const message = optId(args, "message");
+        if (message === undefined) throw new Error("`message` is required — the #id from `telegram_history`.");
+        const file = await createTelegramUser(call.signal).download(chat.id, message, {
+          maxBytes: DOWNLOAD_MAX,
+          credential: connection(call.credential),
+          private: true,
+        });
+        return readable(file, `${chat.name} #${message}`, num(args, "from_page", 1, 10_000));
       },
     },
   ],

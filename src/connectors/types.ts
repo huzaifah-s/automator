@@ -111,8 +111,20 @@ export interface ConnectorTool<L> {
     required?: string[];
     additionalProperties?: false;
   };
-  run(args: Record<string, unknown>, ctx: ConnectorCall<L>): Promise<string> | string;
+  run(args: Record<string, unknown>, ctx: ConnectorCall<L>): Promise<ToolResult> | ToolResult;
 }
+
+/**
+ * What a tool hands back: text, or MCP content blocks when it has a picture
+ * to show. Text is clipped to the transport ceiling either way. An image is
+ * sized by the tool that makes it, because a clipped image is not an image.
+ */
+export type ToolResult = string | ToolContent[];
+
+export type ToolContent =
+  | { type: "text"; text: string }
+  /** Base64, with its MIME type. */
+  | { type: "image"; data: string; mimeType: string };
 
 /** What a tool is handed when it is called. */
 export interface ConnectorCall<L> {

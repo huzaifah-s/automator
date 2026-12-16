@@ -1529,13 +1529,17 @@ export function createMcpRouter(
         }
         const args = (params?.["arguments"] as Record<string, unknown> | undefined) ?? {};
         try {
-          const text = await tool.run(args, AbortSignal.timeout(CALL_TIMEOUT_MS));
+          const out = await tool.run(args, AbortSignal.timeout(CALL_TIMEOUT_MS));
+          const blocks = typeof out === "string" ? [{ type: "text" as const, text: out }] : out;
           return {
             jsonrpc: "2.0",
             id: id ?? null,
             // Capped even when the tool already capped itself: the ceiling is
             // a property of the transport, not a promise each tool remembers.
-            result: { content: [{ type: "text", text: clip(text, HARD_MAX_BYTES) }] },
+            // An image passes as it is; the tool that made it sized it.
+            result: {
+              content: blocks.map((c) => (c.type === "text" ? { type: "text", text: clip(c.text, HARD_MAX_BYTES) } : c)),
+            },
           };
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

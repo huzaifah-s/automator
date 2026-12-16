@@ -3150,7 +3150,7 @@ A token gets exactly the tools of what you give it, called its **grants**:
 |---|---|---|
 | **Operations** (`ops`) | `overview`, `runs`, `failures`… and, with full access, `trigger`, `replay`… | none |
 | **Data tables** (`tables`) | `tables`, `rows`, `totals`, and with full access `add_row`… | all tables, or the ones you tick |
-| **Telegram** (`telegram_user`) | `telegram_chats`, `telegram_history`, `telegram_search` (read only) | `folders` by name and/or `chats` by id; at least one |
+| **Telegram** (`telegram_user`) | `telegram_chats`, `telegram_history`, `telegram_search`, `telegram_download` (read only) | `folders` by name and/or `chats` by id; at least one |
 
 One token can hold several, for example operations plus your Telegram, but
 each one adds tools to every turn of the chat. A token for one job should
@@ -3160,7 +3160,9 @@ A grant for a platform names one of its credentials from the Credentials tab.
 It has read or full access, and that platform's own limits.
 
 For example: *my Telegram account, read, only the chats in the folder "Work"*.
-That token sees `telegram_chats`, `telegram_history` and `telegram_search`, and
+That token sees `telegram_chats`, `telegram_history`, `telegram_search` and
+`telegram_download` (a photo as an image, a PDF or text file as its text, held
+in memory and never saved), and
 nothing else. The server checks the limits on every call. A chat outside them
 is refused by name, even if the client asks for it by id.
 

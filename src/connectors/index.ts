@@ -3,7 +3,7 @@ import { credentialRef, credentialValues, getCredential } from "../core/credenti
 import { log } from "../core/logger.ts";
 import { isScope, type McpGrant, type McpIdentity } from "../core/mcp-tokens.ts";
 import { agentByName, agentLog, allAgents, type LoadedAgent } from "../core/agents.ts";
-import type { Connector, ConnectorPrompt, ConnectorTool } from "./types.ts";
+import type { Connector, ConnectorPrompt, ConnectorTool, ToolResult } from "./types.ts";
 import { telegramUser } from "./telegram-user.ts";
 
 /**
@@ -213,7 +213,7 @@ export interface GrantTool {
   allowed: boolean;
   /** Whether its failures may be logged with their message. */
   logErrors: boolean;
-  run(args: Record<string, unknown>, signal: AbortSignal): Promise<string>;
+  run(args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult>;
 }
 
 /**

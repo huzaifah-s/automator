@@ -185,6 +185,16 @@ export interface TelegramUserClient {
     query: string,
     opts?: TelegramUserCallOptions & { limit?: number },
   ): Promise<TelegramUserMessage[]>;
+  /**
+   * The photo or file one message carries, downloaded into memory — never to
+   * disk. Refused before downloading when it is bigger than `maxBytes`
+   * (default 20 MB), and for media that has no file (a poll, a location).
+   */
+  download(
+    peer: TelegramPeer,
+    messageId: number,
+    opts?: TelegramUserCallOptions & { maxBytes?: number },
+  ): Promise<TelegramUserFile>;
   /** The account's chat folders, as the phone lists them. "All chats" is not one. */
   folders(opts?: TelegramUserCallOptions): Promise<TelegramUserFolder[]>;
   /**
@@ -214,6 +224,19 @@ export interface TelegramUserClient {
     },
   ): Promise<TelegramUserChat[]>;
 }
+
+/** One message's photo or file, as `download()` returns it. */
+export interface TelegramUserFile {
+  /** `photo`, `document`, `video`, … — the same word `media` uses on a message. */
+  media: string;
+  /** As the sender named it. A photo has none. */
+  fileName: string | undefined;
+  mimeType: string;
+  bytes: Uint8Array;
+}
+
+/** Most bytes `download()` fetches unless told otherwise. */
+const DEFAULT_DOWNLOAD_MAX = 20 * 1024 * 1024;
 
 /** One chat folder. */
 export interface TelegramUserFolder {
@@ -367,6 +390,45 @@ export function createTelegramUser(signal: AbortSignal, record?: CallRecorder): 
         async (c) => {
           const found = await c.searchMessages({ chatId: await target(c, peer), query, limit });
           return [...found].map(toMessage);
+        },
+        opts,
+      );
+    },
+
+    download(peer, messageId, opts = {}) {
+      const maxBytes = opts.maxBytes ?? DEFAULT_DOWNLOAD_MAX;
+      return call(
+        "downloadMedia",
+        connection(opts.credential),
+        { peer, messageId },
+        async (c) => {
+          const [m] = await c.getMessages(await target(c, peer), messageId);
+          if (!m) throw new Error(`No message #${messageId} in that chat`);
+          const media = m.media;
+          if (!media) throw new Error(`Message #${messageId} has no photo or file`);
+          // Polls, locations, contacts, games and the like carry no file.
+          const { FileLocation, Photo, RawDocument } = await import("@mtcute/bun");
+          if (!(media instanceof FileLocation)) {
+            throw new Error(`Message #${messageId} has a ${media.type}, which is not a file`);
+          }
+          const size = media.fileSize;
+          if (size !== undefined && size > maxBytes) {
+            throw new Error(
+              `Message #${messageId}'s ${media.type} is ${mb(size)}, over the ${mb(maxBytes)} limit`,
+            );
+          }
+          const bytes = await c.downloadAsBuffer(media);
+          // A size Telegram did not report up front is checked after.
+          if (bytes.byteLength > maxBytes) {
+            throw new Error(`Message #${messageId}'s ${media.type} is over the ${mb(maxBytes)} limit`);
+          }
+          return {
+            media: media.type,
+            fileName: media instanceof RawDocument ? (media.fileName ?? undefined) : undefined,
+            mimeType:
+              media instanceof RawDocument ? media.mimeType : media instanceof Photo ? "image/jpeg" : "application/octet-stream",
+            bytes,
+          } satisfies TelegramUserFile;
         },
         opts,
       );
@@ -559,6 +621,8 @@ export async function closeTelegramUsers(): Promise<void> {
 }
 
 /* --------------------------------------------------------------- helpers */
+
+const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 function connection(override?: TelegramUserConnection): TelegramUserConnection {
   if (override) return override;

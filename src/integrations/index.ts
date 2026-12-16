@@ -170,6 +170,7 @@ function practiceTelegramUser(real: TelegramUserClient): TelegramUserClient {
     history: (peer, opts) => real.history(peer, opts),
     chats: (opts) => real.chats(opts),
     search: (peer, query, opts) => real.search(peer, query, opts),
+    download: (peer, messageId, opts) => real.download(peer, messageId, opts),
     folders: (opts) => real.folders(opts),
     async send(peer, text, opts = {}) {
       return hold("sendText", peer, { text, format: opts.format ?? "plain", replyTo: opts.replyTo });

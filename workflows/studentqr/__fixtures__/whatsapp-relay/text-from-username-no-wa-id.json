@@ -1,0 +1,43 @@
+{
+  "expect": "run",
+  "note": "A sender with a WhatsApp username: a business-scoped user_id and no wa_id or from. Was 422'd at the door 42 times by 2026-12-17.",
+  "body": {
+    "object": "whatsapp_business_account",
+    "entry": [
+      {
+        "id": "100000000000001",
+        "changes": [
+          {
+            "field": "messages",
+            "value": {
+              "messaging_product": "whatsapp",
+              "metadata": {
+                "display_phone_number": "60300000000",
+                "phone_number_id": "100000000000002"
+              },
+              "contacts": [
+                {
+                  "user_id": "MY.TEST0000000000000001",
+                  "profile": {
+                    "name": "Cikgu Contoh"
+                  }
+                }
+              ],
+              "messages": [
+                {
+                  "id": "wamid.TEST000000000000000000000020",
+                  "from_user_id": "MY.TEST0000000000000001",
+                  "timestamp": "1767225600",
+                  "type": "text",
+                  "text": {
+                    "body": "Salam, nak tanya pasal kad"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

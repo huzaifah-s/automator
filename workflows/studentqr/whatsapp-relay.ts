@@ -75,19 +75,30 @@ const inbound = z.object({
           .array(
             z.object({
               value: z.object({
+                /**
+                 * Who sent it. `wa_id` (their phone number) is no longer
+                 * guaranteed: since WhatsApp usernames, a sender can arrive
+                 * with only a business-scoped `user_id` and no number. Requiring
+                 * `wa_id` 422'd those deliveries, Meta redelivered each one for
+                 * a day, and the teacher's message never reached support. Every
+                 * field is loose for that reason.
+                 */
                 contacts: z
                   .array(
                     z.object({
-                      wa_id: z.string(),
-                      profile: z.object({ name: z.string().optional() }).optional(),
+                      wa_id: z.string().nullish(),
+                      user_id: z.string().nullish(),
+                      profile: z.object({ name: z.string().nullish() }).nullish(),
                     }),
                   )
-                  .optional(),
+                  .nullish(),
                 messages: z
                   .array(
                     z.object({
                       id: z.string(),
-                      from: z.string().optional(),
+                      from: z.string().nullish(),
+                      /** The business-scoped id, sent alongside or instead of `from`. */
+                      from_user_id: z.string().nullish(),
                       type: z.string().optional(),
                       text: z.object({ body: z.string() }).optional(),
                       /** Present when this message is a reply to another. */
@@ -373,6 +384,8 @@ export default defineWorkflow<z.infer<typeof inbound>>({
         wamid: msg.id,
         body,
         from: value?.contacts?.[0]?.wa_id ?? msg.from ?? "",
+        /** Kept for when there is no number — a sender known only by username. */
+        userId: value?.contacts?.[0]?.user_id ?? msg.from_user_id ?? "",
         name: value?.contacts?.[0]?.profile?.name ?? "",
         /** The id of the message being replied to, when this is a reply. */
         replyTo: msg.context?.id,
@@ -545,15 +558,32 @@ export default defineWorkflow<z.infer<typeof inbound>>({
 
     /* ------------------------------------------- teacher messaging inward */
 
+    // A sender with a WhatsApp username can arrive with no phone number at all.
+    // Their message still goes to support (dropping it is worse than a reply
+    // that cannot be relayed), but support is told up front that a swipe-reply
+    // has nowhere to go, rather than finding out from NO_MATCH.
+    const unreachable = !message.from;
+    const sender = unreachable
+      ? `${message.name || "unknown"} (no number shared${message.userId ? `, ${message.userId}` : ""})`
+      : `${message.name || "unknown"} (${message.from})`;
+
     const forwarded = await ctx.step(
       "forward to support",
       () =>
         ctx.whatsapp.text(
           SUPPORT_PHONE,
-          `From ${message.name || "unknown"} (${message.from}): -\n\n"${message.body}"`,
+          `From ${sender}: -\n\n"${message.body}"` +
+            (unreachable
+              ? "\n\nThis sender has not shared a phone number, so a reply here cannot be relayed to them."
+              : ""),
         ),
-      { input: { from: message.from, name: message.name } },
+      { input: { from: message.from, userId: message.userId, name: message.name } },
     );
+
+    if (unreachable) {
+      ctx.log.warn(`Forwarded a message from ${sender}: no number, so replies cannot be relayed`);
+      return { relayed: true, direction: "to-support", from: sender, wamid: forwarded.wamid };
+    }
 
     await remember(ctx, forwarded.wamid, {
       to: SUPPORT_PHONE,

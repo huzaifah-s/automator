@@ -6,6 +6,29 @@ Entries record the *reasoning*, not just the diff — `git log` already has the
 diff. If a change settled a question, say what was settled and what the losing
 option was, so nobody relitigates it from scratch.
 
+## 2026-12-17
+
+### StudentQR relay: a sender's phone number is optional
+
+The relay's schema required `contacts[0].wa_id`. Meta has started sending
+inbound messages without it (or with it as null). This matches the
+WhatsApp-usernames rollout, where a sender can be known only by a
+business-scoped `user_id`. Each such delivery got a 422 at the door, Meta
+redelivered it for a day, and the teacher's message never reached support:
+42 rejections by 2026-12-17, which showed up as repeated Telegram alerts.
+
+Settled: every sender field in the relay schema is `nullish`, and a sender with
+no number is still forwarded to support, with a line saying a reply cannot be
+relayed back. No Monday item is made for them, since there is no number for a
+reply to go to. Rejected: dropping messages that have no number, which loses a
+person's message silently. Also not done yet: replying to a username-only
+sender through Meta's `user_id` recipient. Nothing has needed it so far
+(see the build-on-demand rule), so it waits until support actually hits one.
+
+The 16 failed runs on 2026-12-14 (card status, badges, relay) were Meta's own
+outage (`131000 Something went wrong`, `#2 Service temporarily unavailable`,
+`is_transient: true`) and needed no change.
+
 ## 2026-12-10
 
 ### The demo, filled in: a sandbox, a seed, public MCP tokens and more to see

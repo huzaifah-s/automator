@@ -201,7 +201,11 @@ const MAX_QUOTED = 600;
 interface RelayedMessage {
   /** Who it was for — matches `recipient_id` on the status callback. */
   to: string;
-  /** Who wrote it, in bare digits, for the template's wa.me link. */
+  /**
+   * Who wrote it, in bare digits, for the template's wa.me link. Empty for a
+   * sender with no number, whose link then goes nowhere: the message itself
+   * still arrives, which is the part that matters.
+   */
   from: string;
   /** A display name for whoever wrote it. May be empty. */
   fromName: string;
@@ -272,7 +276,7 @@ async function handOff(
           params: [
             // Meta rejects an empty parameter; ctx.whatsapp substitutes "-",
             // but "unknown (60…)" reads better than "- (60…)".
-            `${record.fromName || "unknown"} (${record.from})`,
+            `${record.fromName || "unknown"} (${record.from || "no number shared"})`,
             quote(record.body),
             record.from,
           ],
@@ -580,17 +584,20 @@ export default defineWorkflow<z.infer<typeof inbound>>({
       { input: { from: message.from, userId: message.userId, name: message.name } },
     );
 
-    if (unreachable) {
-      ctx.log.warn(`Forwarded a message from ${sender}: no number, so replies cannot be relayed`);
-      return { relayed: true, direction: "to-support", from: sender, wamid: forwarded.wamid };
-    }
-
+    // Before the no-number return below, not after it: support's own 24-hour
+    // window can be closed whoever is writing, and without this record
+    // handOff() has nothing to send and the message reaches nobody.
     await remember(ctx, forwarded.wamid, {
       to: SUPPORT_PHONE,
       from: message.from,
       fromName: message.name,
       body: message.body,
     });
+
+    if (unreachable) {
+      ctx.log.warn(`Forwarded a message from ${sender}: no number, so replies cannot be relayed`);
+      return { relayed: true, direction: "to-support", from: sender, wamid: forwarded.wamid };
+    }
 
     await ctx.step(
       "record who it came from",

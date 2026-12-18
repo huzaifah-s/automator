@@ -6,6 +6,23 @@ Entries record the *reasoning*, not just the diff — `git log` already has the
 diff. If a change settled a question, say what was settled and what the losing
 option was, so nobody relitigates it from scratch.
 
+## 2026-12-19
+
+### StudentQR relay: a sender with no number gets the template fallback too
+
+The 2026-12-17 change returned early for a sender with no number, before the
+forwarded message was remembered. When support's own 24-hour window was closed,
+`handOff()` found no record, sent no template, and the run failed (131047) with
+the message reaching nobody. The record is now written first. The template's
+wa.me link is dead for such a sender; the message still arrives, and a second
+approved template without the link was not worth it for that.
+
+**Correction to the entry below.** It says the 42 rejections were teachers'
+messages. Rejected payloads are not kept, so that was a guess, and probably
+wrong: both no-number messages accepted since came from "Meta BSUID Pinger",
+Meta's own test sender, which asks for a reply to its `user_id` and says its
+notices stop after that. Replying to a `user_id` is still not built.
+
 ## 2026-12-17
 
 ### StudentQR relay: a sender's phone number is optional

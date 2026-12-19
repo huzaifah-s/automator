@@ -190,7 +190,9 @@ webhook payload has a schema and two readers of its own — `mondayEvent`,
 `ctx.whatsapp` sends WhatsApp Business Cloud messages: `template(…)` for an
 approved template (the only way to *open* a conversation) and `text(to, body)`
 for free-form text, which Meta allows only inside the 24-hour window an inbound
-message opens. Template parameters are flattened on the way out — Meta rejects
+message opens. `to` is a phone number, or `{ userId }` for somebody with a
+WhatsApp username whose number Meta withholds (the `user_id` on their inbound
+message). Template parameters are flattened on the way out — Meta rejects
 a parameter that is empty or contains a newline, a tab, or five spaces in a
 row, and it rejects the whole send rather than rendering that placeholder oddly.
 Doing that at the wire instead of per call site is deliberate; see the note on

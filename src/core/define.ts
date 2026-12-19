@@ -253,7 +253,11 @@ export type {
   MondayFields,
   MondayItem,
 } from "../integrations/monday.ts";
-export type { WhatsAppSent, TemplateOptions } from "../integrations/whatsapp.ts";
+export type {
+  WhatsAppSent,
+  WhatsAppRecipient,
+  TemplateOptions,
+} from "../integrations/whatsapp.ts";
 /**
  * Evolution API — a self-hosted WhatsApp gateway. The webhook's schema, the
  * reader for an inbound message, and the register/verify pair that keeps an

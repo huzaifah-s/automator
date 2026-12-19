@@ -8,9 +8,19 @@ export interface WhatsAppSent {
   waId?: string;
 }
 
+/**
+ * Who a message is for: a phone number in international format, no `+` needed
+ * (`60199300195`), or the business-scoped user id Meta gives for somebody with
+ * a WhatsApp username whose number we are not shown (`MY.1349…`).
+ *
+ * An object rather than a second kind of string on purpose. A number is
+ * reduced to its digits before it is sent, and an id put through that is still
+ * a plausible phone number: somebody else's.
+ */
+export type WhatsAppRecipient = string | { userId: string };
+
 export interface TemplateOptions {
-  /** Recipient in international format, no `+` needed: `60199300195`. */
-  to: string;
+  to: WhatsAppRecipient;
   /** The approved template's name, e.g. `notification_delivered`. */
   name: string;
   /** Template language code. Default `ms`. */
@@ -39,7 +49,7 @@ export interface WhatsAppClient {
    * it Meta rejects the call rather than silently dropping it.
    */
   text(
-    to: string,
+    to: WhatsAppRecipient,
     body: string,
     opts?: { phoneNumberId?: string; previewUrl?: boolean },
   ): Promise<WhatsAppSent>;
@@ -103,7 +113,7 @@ export function createWhatsApp(http: HttpClient): WhatsAppClient {
       return send(from(phoneNumberId), {
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: normalise(to),
+        ...address(to),
         type: "template",
         template: {
           name,
@@ -117,12 +127,26 @@ export function createWhatsApp(http: HttpClient): WhatsAppClient {
       return send(from(opts.phoneNumberId), {
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: normalise(to),
+        ...address(to),
         type: "text",
         text: { body, preview_url: opts.previewUrl ?? false },
       });
     },
   };
+}
+
+/** Two letters of country, a dot, then up to 128 characters; a parent id adds `ENT.`. */
+const USER_ID = /^[A-Z]{2}\.(?:ENT\.)?[A-Za-z0-9]{1,128}$/;
+
+/**
+ * The address half of a send. Meta takes a number in `to` and a user id in
+ * `recipient`; with both present `to` wins, so only ever one is sent. The id
+ * goes out untouched, because changing any part of it fails the send.
+ */
+function address(to: WhatsAppRecipient): { to: string } | { recipient: string } {
+  if (typeof to === "string") return { to: normalise(to) };
+  if (!USER_ID.test(to.userId)) throw new Error(`"${to.userId}" is not a usable WhatsApp user id`);
+  return { recipient: to.userId };
 }
 
 /** Meta wants digits. A pasted `+60 12-345 6789` is the same number. */

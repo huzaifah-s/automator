@@ -6,6 +6,7 @@ import {
   metaVerification,
   webhook,
   type Ctx,
+  type WhatsAppRecipient,
 } from "../../src/core/define.ts";
 import { LANGUAGE, SUPPORT_PHONE } from "./_studentqr.ts";
 
@@ -118,7 +119,9 @@ const inbound = z.object({
                     z.object({
                       id: z.string().optional(),
                       status: z.string().optional(),
-                      recipient_id: z.string().optional(),
+                      /** Absent when we sent to a user id and Meta withholds the number. */
+                      recipient_id: z.string().nullish(),
+                      recipient_user_id: z.string().nullish(),
                       errors: z
                         .array(
                           z.object({
@@ -199,14 +202,21 @@ const MAX_QUOTED = 600;
  * the two directions.
  */
 interface RelayedMessage {
-  /** Who it was for — matches `recipient_id` on the status callback. */
-  to: string;
+  /** Who it was for — who a failed send is retried to, as a template. */
+  to: WhatsAppRecipient;
   /**
    * Who wrote it, in bare digits, for the template's wa.me link. Empty for a
-   * sender with no number, whose link then goes nowhere: the message itself
-   * still arrives, which is the part that matters.
+   * sender with no number, whose link then goes nowhere: support answers
+   * them by swipe-replying instead, which `fromUserId` is for.
    */
   from: string;
+  /**
+   * The writer's business-scoped user id, kept only when they have no number.
+   * It is what a swipe-reply is sent to, since the Monday board maps a message
+   * to a phone number and there is none. The 7 days this is kept outlasts the
+   * 24 hours Meta allows a free-form reply in.
+   */
+  fromUserId?: string;
   /** A display name for whoever wrote it. May be empty. */
   fromName: string;
   body: string;
@@ -214,14 +224,21 @@ interface RelayedMessage {
 
 const memoryKey = (wamid: string) => `relayed:${wamid}`;
 
-/** Remembers one relayed message, so a failed delivery can be explained. */
+/** A recipient as something to print. */
+const label = (to: WhatsAppRecipient) => (typeof to === "string" ? to : to.userId);
+
+/**
+ * Remembers one relayed message, so a failed delivery can be explained and a
+ * sender with no number can be answered.
+ */
 function remember(
   ctx: Ctx<z.infer<typeof inbound>>,
   wamid: string,
   record: RelayedMessage,
+  step = "remember what we sent",
 ): Promise<unknown> {
   return ctx.step(
-    "remember what we sent",
+    step,
     async () => {
       await ctx.state.set(memoryKey(wamid), record, { ttlSeconds: RELAY_MEMORY_SECONDS });
       return { wamid, to: record.to };
@@ -263,11 +280,12 @@ async function handOff(
   // not share one — the second would silently reuse the first's result and
   // nobody would be told. Suffixed only when there is more than one, so the
   // ordinary run page stays readable.
-  const label = `tell ${record.to} to reply directly${index ? ` (${index})` : ""}`;
+  const suffix = index ? ` (${index})` : "";
+  let sent: { wamid: string };
 
   try {
-    await ctx.step(
-      label,
+    sent = await ctx.step(
+      `tell ${label(record.to)} to reply directly${suffix}`,
       () =>
         ctx.whatsapp.template({
           to: record.to,
@@ -283,14 +301,20 @@ async function handOff(
         }),
       { input: { to: record.to, template: UNDELIVERED_TEMPLATE } },
     );
-    return true;
   } catch (err) {
     ctx.log.warn(
-      `Could not send ${UNDELIVERED_TEMPLATE} to ${record.to} — ` +
+      `Could not send ${UNDELIVERED_TEMPLATE} to ${label(record.to)} — ` +
         `${err instanceof Error ? err.message : String(err)}`,
     );
     return false;
   }
+
+  // The template's wa.me link is dead for a sender with no number, so the
+  // template itself has to be something support can swipe-reply to.
+  if (record.fromUserId) {
+    await remember(ctx, sent.wamid, record, `remember the template we sent${suffix}`);
+  }
+  return true;
 }
 
 /**
@@ -416,7 +440,7 @@ export default defineWorkflow<z.infer<typeof inbound>>({
             .filter((s) => s.status === "failed")
             .flatMap((s) =>
               (s.errors ?? []).map((err) => ({
-                to: s.recipient_id ?? "an unknown number",
+                to: s.recipient_id ?? s.recipient_user_id ?? "an unknown number",
                 // The id of the message *we* sent, which is the key to what it
                 // said and who wrote it — see RelayedMessage. Discarding this
                 // is what left the failure with nothing to say beyond a code.
@@ -514,7 +538,11 @@ export default defineWorkflow<z.infer<typeof inbound>>({
 
       const teacher = await ctx.step(
         "look up who was asking",
-        async () => {
+        async (): Promise<WhatsAppRecipient | null> => {
+          // A sender with no number is only in state; see `fromUserId`.
+          const record = await ctx.state.get<RelayedMessage>(memoryKey(message.replyTo!));
+          if (record?.fromUserId) return { userId: record.fromUserId };
+
           const items = await ctx.monday.itemsByName({
             boardId: RELAY.boardId,
             // The item's name is the forwarded message's id, which is what
@@ -557,17 +585,19 @@ export default defineWorkflow<z.infer<typeof inbound>>({
         body: message.body,
       });
 
-      return { relayed: true, direction: "to-teacher", to: teacher, wamid: sent.wamid };
+      return { relayed: true, direction: "to-teacher", to: label(teacher), wamid: sent.wamid };
     }
 
     /* ------------------------------------------- teacher messaging inward */
 
-    // A sender with a WhatsApp username can arrive with no phone number at all.
-    // Their message still goes to support (dropping it is worse than a reply
-    // that cannot be relayed), but support is told up front that a swipe-reply
-    // has nowhere to go, rather than finding out from NO_MATCH.
-    const unreachable = !message.from;
-    const sender = unreachable
+    // A sender with a WhatsApp username can arrive with no phone number, only a
+    // user id, and is answered through that. With neither, the message still
+    // goes to support (dropping it is worse than a reply that cannot be
+    // relayed), but support is told up front that a swipe-reply has nowhere to
+    // go, rather than finding out from NO_MATCH.
+    const noNumber = !message.from;
+    const unreachable = noNumber && !message.userId;
+    const sender = noNumber
       ? `${message.name || "unknown"} (no number shared${message.userId ? `, ${message.userId}` : ""})`
       : `${message.name || "unknown"} (${message.from})`;
 
@@ -578,7 +608,7 @@ export default defineWorkflow<z.infer<typeof inbound>>({
           SUPPORT_PHONE,
           `From ${sender}: -\n\n"${message.body}"` +
             (unreachable
-              ? "\n\nThis sender has not shared a phone number, so a reply here cannot be relayed to them."
+              ? "\n\nWhatsApp did not say who this is from, so a reply here cannot be relayed to them."
               : ""),
         ),
       { input: { from: message.from, userId: message.userId, name: message.name } },
@@ -590,12 +620,14 @@ export default defineWorkflow<z.infer<typeof inbound>>({
     await remember(ctx, forwarded.wamid, {
       to: SUPPORT_PHONE,
       from: message.from,
+      ...(noNumber && message.userId ? { fromUserId: message.userId } : {}),
       fromName: message.name,
       body: message.body,
     });
 
-    if (unreachable) {
-      ctx.log.warn(`Forwarded a message from ${sender}: no number, so replies cannot be relayed`);
+    // No board item: the board maps a message to a phone number.
+    if (noNumber) {
+      if (unreachable) ctx.log.warn(`Forwarded a message from ${sender}: replies cannot be relayed`);
       return { relayed: true, direction: "to-support", from: sender, wamid: forwarded.wamid };
     }
 

@@ -8,6 +8,28 @@ option was, so nobody relitigates it from scratch.
 
 ## 2026-12-19
 
+### StudentQR relay: support can answer a sender who has no number
+
+A swipe-reply now reaches a sender known only by their business-scoped
+`user_id`, sent in Meta's `recipient` field instead of `to`. Closes the "not
+built" line in the two entries below.
+
+**In `ctx.whatsapp` an id is `{ userId }`, not a string.** Numbers are stripped
+to digits before sending, and `MY.1349…` stripped to digits is somebody else's
+phone number. Rejected: spotting an id by its shape inside the string, which
+makes every caller's typo a guess about who gets the message.
+
+**The id is kept in `ctx.state`, not on the Monday board.** The board maps a
+message to a phone number and there is none. The record already existed for the
+template fallback and lasts 7 days; Meta allows a free-form reply for 24 hours.
+The cost is that these senders do not show on the board.
+
+**The fallback template can be swipe-replied to** for these senders, because
+its wa.me link is dead for them and it would otherwise be a dead end.
+
+Meta's page does not say which Graph API version this needs; we send on v21.0
+by default. The first real reply is what proves that part.
+
 ### StudentQR relay: a sender with no number gets the template fallback too
 
 The 2026-12-17 change returned early for a sender with no number, before the

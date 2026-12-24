@@ -20,13 +20,15 @@ import {
 /**
  * Personal assistant — changes a task it created: its title, category or due
  * date, or moves it to Notion's trash. And sets the status of any open task,
- * yours included, when you tell it to.
+ * yours included, when you tell it to, and the due date of one of yours when
+ * you ask it to move it.
  *
- * Started by the assistant's `update_task` and `trash_task` tools, which only
+ * Started by the assistant's `update_task` and `trash_task` tools. Those
  * accept a task with a `created` row in `task_work`: this is how a category
  * it was unsure of gets filled in once you answer, and how a task it should
- * not have made goes away when you say so — never a way to change your own
- * tasks. Nothing on the page.
+ * not have made goes away when you say so. On your own tasks `update_task`
+ * passes a due date alone, and only with your words; their title and
+ * category, and trashing them, stay refused. Nothing on the page.
  *
  * **Status** comes from `set_task_status`, on your word only — the tool takes
  * what you said and refuses without it. It is the one change allowed on your

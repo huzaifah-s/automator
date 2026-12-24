@@ -449,7 +449,7 @@ other token reaches these tools.
 | `withdraw_draft` | Takes back a draft that should not be sent at all ("that was for Amin"), with a reason shown on its card |
 | `questions` / `ask` / `answer_question` / `close_question` | Asking you something, recording an answer you typed, and acting on it. Never "how important is this chat?" — she decides that herself. At most two new questions an hour about chats (or anything else) and two about To Do tasks; past that, `ask` refuses. A question about a chat quotes their latest messages on its card; one about an automated sender, or about a person nobody has a note on who has written no words, is refused. Closing an open one drops it, and its card says so |
 | `create_task` | A task in the Notion To Do database, through the `personal-assistant-create-task` workflow |
-| `update_task` | The title, category or due date of a task the assistant created itself, once you have said — never your own tasks |
+| `update_task` | The title, category or due date of a task the assistant created itself, once you have said — and on your own tasks the due date only, when you ask it to move it |
 | `trash_task` | Moves a task the assistant created to Notion's trash when you ask (restorable for 30 days), with your reason, which it then learns from — never your own tasks |
 | `set_task_status` | Moves any open task — yours too — to Done, In progress, To Do or KIV, only when you tell it to, with your words. Each one is listed in the next digest under Handled, linked, and moving the task back afterwards is a correction it learns from |
 | `todo` / `task` | Your open To Do tasks, most urgent first; one task with its page text, the assistant's notes on it and its questions about it |

@@ -711,6 +711,32 @@ function myTaskArg(given: string | undefined): { page_id: string; title: string 
 }
 
 /**
+ * The task `update_task` may change: one the assistant created, for any of
+ * title, category and due date — or one of his own open tasks, for the due
+ * date alone and only with what he said (asked for 2026-12-24: "move it to
+ * Saturday" should not need Notion). Everything else on his tasks stays his.
+ */
+function ownOrHisDueArg(
+  given: string | undefined,
+  change: { title?: string; category?: string; due?: string; said?: string },
+): { page_id: string; title: string } {
+  if (!given) throw new Error("Which task? Pass its id as `todo` or `create_task` printed it.");
+  const want = compactId(given).toLowerCase();
+  const assistantMade = table("task_work")
+    .query({ limit: 1000 })
+    .some((w) => w.kind === "created" && compactId(w.page_id).toLowerCase().startsWith(want));
+  if (assistantMade) return myTaskArg(given);
+  const t = taskArg(given);
+  if (change.title || change.category) {
+    throw new Error(`“${t.title}” is his task — on his tasks you may change only the due date, when he asks`);
+  }
+  if (!change.said || change.said.length < 2) {
+    throw new Error(`“${t.title}” is his task: pass what he said — his due dates move only on his word`);
+  }
+  return { page_id: String(t.page_id), title: String(t.title) };
+}
+
+/**
  * An open task by the id `todo` or `create_task` printed — from the mirror,
  * or, for one the assistant made in the last ten minutes, from its `created`
  * row.
@@ -2624,7 +2650,8 @@ export const TOOLS: AgentTool[] = [
       description:
         "Changes the title, category and/or due date of a task YOU created — once he has told you " +
         "which category, given a date or a time, or said the title is wrong. Works on a task made " +
-        "minutes ago too. Refused for any other task: his own tasks are his.",
+        "minutes ago too. On HIS own tasks only the due date, and only when he asks you to move it: " +
+        "pass his words in `said`. His titles and categories are his — refused.",
       inputSchema: {
         type: "object",
         properties: {
@@ -2632,6 +2659,10 @@ export const TOOLS: AgentTool[] = [
           title: { type: "string", description: "New title: short, English, starts with a verb." },
           category: { type: "string", description: "One of the database's categories." },
           due: { type: "string", description: "YYYY-MM-DD, or YYYY-MM-DDTHH:MM (24-hour, his local time) with a time." },
+          said: {
+            type: "string",
+            description: "What he said, in his words or close to them. Required to re-date one of his own tasks.",
+          },
         },
         required: ["task"],
         additionalProperties: false,
@@ -2639,11 +2670,11 @@ export const TOOLS: AgentTool[] = [
       async run(args) {
         const wf = TASK_UPDATE_WORKFLOW;
         if (!workflowLoaded(wf)) throw new Error(`${wf} is not loaded on this server`);
-        const t = myTaskArg(str(args, "task"));
         const title = str(args, "title");
         const category = str(args, "category");
         const due = str(args, "due");
         if (!title && !category && !due) throw new Error("Pass title, category, due, or any of them");
+        const t = ownOrHisDueArg(str(args, "task"), { title, category, due, said: str(args, "said") });
         const outcome = await startWorkflow(wf, { page_id: t.page_id, title, category, due });
         if (outcome.status !== "success") {
           throw new Error(`Task not updated (${outcome.status}): ${outcome.error?.message ?? "unknown error"}`);

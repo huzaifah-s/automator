@@ -496,10 +496,15 @@ the last read, not when the timestamp moves; and "who edited" is
 read as the user's feedback. A callout missing from a page cut at
 `MAX_BLOCKS` is not "removed"; `readBlocks` says when it cut.
 
-**`update_task` and `trash_task` only reach tasks the assistant created.**
-Both resolve the id through `myTaskArg`, which looks for a `created` row in
-`task_work` — not the `tasks` mirror, so a task made minutes ago, before the
-sync has read it, can be fixed at once — and refuses anything else. The
+**`update_task` and `trash_task` only reach tasks the assistant created —
+with one exception: the due date of his own task.** Both resolve the id
+through `myTaskArg`, which looks for a `created` row in `task_work` — not the
+`tasks` mirror, so a task made minutes ago, before the sync has read it, can
+be fixed at once — and refuses anything else. `update_task` goes through
+`ownOrHisDueArg` first: a task without a `created` row is accepted from the
+mirror only when the change is a due date alone and `said` carries his words
+(the user asked for this on 2026-12-24). His titles and categories, and
+trashing his tasks, stay refused. The
 workflow sets three properties, title, category and due date, or moves the
 page to Notion's trash (`in_trash`; the API has no permanent delete, and
 this must not grow one). A trash removes the mirror row and marks every

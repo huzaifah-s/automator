@@ -6,6 +6,26 @@ Entries record the *reasoning*, not just the diff — `git log` already has the
 diff. If a change settled a question, say what was settled and what the losing
 option was, so nobody relitigates it from scratch.
 
+## 2026-12-24
+
+### Telegram connector: `telegram_send`, for a full grant, to the same chats
+
+A client such as Claude can now send a message the user approved in the
+conversation, as the account, to a chat the grant can already read. It is a
+`write` tool, so only a `full` grant lists it; every read token is unchanged.
+
+**Same boundary as the reads.** The chat goes through `needChat`, so a folder
+grant sends only to chats in that folder, and anything else is refused by name.
+Rejected: a separate send-only list, which would be a second boundary to keep
+in step with the first.
+
+**The same text to the same chat inside ten minutes is refused.** A client that
+retries a call it thinks timed out would otherwise send it twice. The key is a
+hash of the text, held in memory; nothing about the message is stored or logged.
+
+**Plain text, no link preview, no media.** The text is sent exactly as written.
+Maria's agent still cannot send: this is a token's connector, not her tool.
+
 ## 2026-12-19
 
 ### StudentQR relay: support can answer a sender who has no number

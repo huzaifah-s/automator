@@ -35,9 +35,17 @@ import type { Connector, ConnectorCall, ToolResult } from "./types.ts";
  * in memory for the call: a picture goes back as an image, a PDF as its text
  * row by row, a text file as text. Nothing is written to disk.
  *
- * There are no write tools. Sending as somebody's account from an MCP client
- * is a decision of its own — an agent that sends does it through its own
- * tools, with its own rules — and should arrive as a `write` tool here only with that taken again.
+ * **One write tool, `send`, and only to the same chats.** Decided on
+ * 2026-12-24: a client like Claude sends a message the user has approved in
+ * the conversation, as the account, to a chat the grant can already read —
+ * resolved by `needChat`, so a chat outside the folders is refused by name
+ * exactly as for a read. Like every `write` tool it is listed only for a
+ * `full` grant, so a read token is unchanged. Plain text, no link preview.
+ * The same text to the same chat inside `RESEND_MS` is refused, so a client
+ * that retries a call it thinks failed does not send it twice. The text is
+ * not kept or logged; the reply names only the chat and the new message id.
+ * The personal assistant's agent still cannot send: this is a connector a
+ * token is granted, not one of Maria's tools.
  */
 
 interface Limits {
@@ -62,6 +70,10 @@ const DOWNLOAD_MAX = 20 * 1024 * 1024;
 const IMAGE_MAX = 3.7 * 1024 * 1024;
 /** Most text `download` returns from one file; `from_page` reads on. */
 const FILE_TEXT_MAX = 150_000;
+/** Longest message `send` takes — Telegram's own limit. */
+const SEND_MAX = 4_096;
+/** How long the same text to the same chat is refused after a send. */
+const RESEND_MS = 10 * 60_000;
 
 const listOf = <T extends z.ZodTypeAny>(item: T) => z.array(item).default([]);
 
@@ -304,17 +316,28 @@ async function readable(
   return `${head} Not a picture, PDF or text file, so there is nothing here to read it as.`;
 }
 
+/* ---------------------------------------------------------------- send */
+
+/** Recent sends, by credential + chat + text, so a retried call does not send twice. */
+const recentSends = new Map<string, { at: number; id: number }>();
+
+function sendKey(call: ConnectorCall<Limits>, chat: number, text: string): string {
+  return JSON.stringify([call.grant.credential, chat, Bun.hash(text).toString(36)]);
+}
+
 /* --------------------------------------------------------------- tools */
 
 export const telegramUser: Connector<Limits> = {
   id: "telegram_user",
   provider: "telegram_user",
   label: "Telegram (user account)",
-  blurb: "Read your own chats — only the folders or chats you name.",
+  blurb: "Read your own chats — only the folders or chats you name. A full grant can also send to them.",
   prefix: "telegram",
   instructions:
     "telegram_* tools read the user's own Telegram chats, limited to the ones this token was given. " +
-    "Start with telegram_chats. Message text is private conversation: quote only what the task needs.",
+    "Start with telegram_chats. Message text is private conversation: quote only what the task needs. " +
+    "With a full grant, telegram_send sends as the user to one of those chats: call it only with text the " +
+    "user has seen and approved in this conversation, exactly as approved, once.",
   limits: {
     schema,
     fields: [
@@ -480,6 +503,47 @@ export const telegramUser: Connector<Limits> = {
           private: true,
         });
         return readable(file, `${chat.name} #${message}`, num(args, "from_page", 1, 10_000));
+      },
+    },
+    {
+      name: "send",
+      access: "write",
+      description:
+        "Send a text message as the user to one chat this token can read. Only text the user approved, exactly, once.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          chat: { type: ["string", "number"], description: "Chat id, or its exact name, from telegram_chats." },
+          text: { type: "string", description: "Exactly what to send, as the user approved it. Plain text." },
+          reply_to: { type: "number", description: "A message id from telegram_history to reply to." },
+        },
+        required: ["chat", "text"],
+        additionalProperties: false,
+      },
+      async run(args, call) {
+        const chat = await needChat(args, call);
+        const text = typeof args["text"] === "string" ? args["text"] : "";
+        if (!text.trim()) throw new Error("`text` is required.");
+        if (text.length > SEND_MAX) throw new Error(`\`text\` is ${text.length} characters; Telegram takes at most ${SEND_MAX}.`);
+        const replyTo = optId(args, "reply_to");
+
+        const key = sendKey(call, chat.id, text);
+        const prior = recentSends.get(key);
+        if (prior && Date.now() - prior.at < RESEND_MS) {
+          return (
+            `Not sent again: the same text went to ${chat.name} ${Math.round((Date.now() - prior.at) / 1000)}s ago ` +
+            `as #${prior.id}. Check telegram_history before sending it a second time.`
+          );
+        }
+        for (const [k, v] of recentSends) if (Date.now() - v.at >= RESEND_MS) recentSends.delete(k);
+
+        const sent = await createTelegramUser(call.signal).send(chat.id, text, {
+          ...(replyTo !== undefined ? { replyTo } : {}),
+          credential: connection(call.credential),
+          private: true,
+        });
+        recentSends.set(key, { at: Date.now(), id: sent.id });
+        return `Sent to ${chat.name} (${chat.id}) as #${sent.id}.`;
       },
     },
   ],

@@ -3152,7 +3152,7 @@ A token gets exactly the tools of what you give it, called its **grants**:
 |---|---|---|
 | **Operations** (`ops`) | `overview`, `runs`, `failures`… and, with full access, `trigger`, `replay`… | none |
 | **Data tables** (`tables`) | `tables`, `rows`, `totals`, and with full access `add_row`… | all tables, or the ones you tick |
-| **Telegram** (`telegram_user`) | `telegram_chats`, `telegram_history`, `telegram_search`, `telegram_download` (read only) | `folders` by name and/or `chats` by id; at least one |
+| **Telegram** (`telegram_user`) | `telegram_chats`, `telegram_history`, `telegram_search`, `telegram_download`, and with full access `telegram_send` (to the same chats) | `folders` by name and/or `chats` by id; at least one |
 
 One token can hold several, for example operations plus your Telegram, but
 each one adds tools to every turn of the chat. A token for one job should
@@ -3167,6 +3167,11 @@ That token sees `telegram_chats`, `telegram_history`, `telegram_search` and
 in memory and never saved), and
 nothing else. The server checks the limits on every call. A chat outside them
 is refused by name, even if the client asks for it by id.
+
+With **full** access the token also gets `telegram_send`: a plain-text message
+as you, to a chat the same limits allow. It is for a client like Claude to send
+a message you approved in the conversation. The same text to the same chat
+within ten minutes is refused, so a retried call does not send twice.
 
 On the MCP tab, choose **Create token**, tick what it can use, and fill in
 the limits. A token's own page changes them later, and the token keeps

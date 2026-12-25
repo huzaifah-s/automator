@@ -2714,6 +2714,7 @@ dashboard.
 | A run was interrupted | It was still going when the process stopped. Found at the next boot — see below. |
 | A run never started | It declares a credential that is not connected. |
 | Boot | A workflow file would not load, a credential is unconnected, a webhook subscription failed to register. |
+| A workflow change did not load | A changed file was refused, so the previous version is still running — see [Changing a workflow without a restart](#changing-a-workflow-without-a-restart). |
 | A delivery was rejected | A webhook arrived with a bad secret or a failed signature — see [Rejected deliveries](#rejected-deliveries). |
 | A delivery was ignored | A webhook arrived, passed every check, and the workflow's own `filter` found no work behind it — see [Deliveries with nothing behind them](#deliveries-with-nothing-behind-them). |
 | A webhook went quiet | A route with `quietAfterMs` heard nothing for that long, and again when deliveries resume — see [Quiet webhooks](#quiet-webhooks). |
@@ -2942,7 +2943,9 @@ every swap, so a new `/hooks/...` answers immediately and a removed one stops.
 
 **A file that does not load changes nothing.** The whole set is validated
 before anything is swapped, so a typo leaves the previous set running and says
-so in the log. Fix it and the next save goes through. This is a real difference
+so in the log and on your alert channel — a pushed file has nobody watching the
+log, and one bad file holds back every change after it. Fix it and the next
+save goes through. This is a real difference
 from boot, where a broken workflow stops the process: there is a good version
 already running here, and keeping it beats taking the runner down.
 
@@ -2961,11 +2964,9 @@ warn  _studentqr.ts is shared code, not a workflow — it cannot be swapped in o
       its own, so reloading is off until the next restart
 ```
 
-**That one goes to your alert channel too**, not just the log. It is the only
-refusal that does not fix itself: a file that would not load is retried on your
-next save, but this one stays off until somebody restarts — and until they do,
-every later workflow change silently does not apply either. Nobody finds that
-out by reading a container log.
+**That one goes to your alert channel too.** It is the only refusal that a
+better file does not fix: it stays off until somebody restarts, and until they
+do, every later workflow change silently does not apply either.
 
 **It only reaches `workflows/`.** A change under `src/`, a new dependency, or a
 new environment variable is still a restart — the runner cannot rebuild itself

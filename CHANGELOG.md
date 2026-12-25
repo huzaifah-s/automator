@@ -40,6 +40,14 @@ It is publicly readable, because Meta fetches media from it.
 `public_url` on an R2 credential is now optional, since a private bucket has
 none. `ctx.s3.put` still requires it.
 
+### A workflow change that does not load is alerted, not only logged
+
+The runner keeps the previous version when a changed file is refused, and said
+so only in the container log, on the reasoning that whoever saved the file is
+watching. On the server nobody is: the file came from a push, through a cron
+job. One bad file also holds back every push after it, so this could last until
+somebody wondered why their change did nothing.
+
 ## 2026-12-24
 
 ### Telegram connector: `telegram_send`, for a full grant, to the same chats

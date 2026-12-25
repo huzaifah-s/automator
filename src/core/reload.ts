@@ -139,11 +139,10 @@ async function reload(root: string, registry: Registry): Promise<void> {
         `${changed} is shared code, not a workflow — it cannot be swapped in on its ` +
         `own, so reloading is off until the next restart`;
       log.warn(message);
-      // Alerted rather than only logged, because this is the one refusal that
-      // does not fix itself. A failed load is retried on the next save and the
-      // person saving is watching; this one stays off until somebody restarts,
-      // and until they do, every later workflow change silently does not apply
-      // either. Nobody is reading the container log to find that out.
+      // Alerted rather than only logged, because it does not fix itself: it
+      // stays off until somebody restarts, and until they do, every later
+      // workflow change silently does not apply either. Nobody is reading the
+      // container log to find that out.
       await alertBoot("Workflow reloading is off until a restart", message);
       return;
     }
@@ -155,11 +154,18 @@ async function reload(root: string, registry: Registry): Promise<void> {
       log.info(`New shared code: ${newShared.join(", ")} — loading it with the workflows`);
     }
 
-    const next = await loadWorkflows(root, String(++generation)).catch((err) => {
-      const problems = (err as { problems?: string[] }).problems;
-      log.error(
-        `Workflows did not reload — still running the previous set. ` +
-          (problems?.join("; ") ?? (err instanceof Error ? err.message : String(err))),
+    const next = await loadWorkflows(root, String(++generation)).catch(async (err) => {
+      const problems = (err as { problems?: string[] }).problems ?? [
+        err instanceof Error ? err.message : String(err),
+      ];
+      log.error(`Workflows did not reload — still running the previous set. ${problems.join("; ")}`);
+      // This used to be only logged, on the reasoning that whoever saved the
+      // file is watching. On a server they are not: the file came from a push,
+      // through a cron job, and one that does not load holds back every
+      // workflow change after it as well.
+      await alertBoot(
+        "A workflow change did not load, so the previous version is still running",
+        `${problems.join("\n")}\n\nNo workflow change goes live until this is fixed.`,
       );
       return undefined;
     });

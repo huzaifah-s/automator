@@ -308,8 +308,9 @@ export const PROVIDERS = {
     },
   },
   /*
-   * Object storage, for the one job it does here: give Meta a public URL it
-   * can fetch media from, then take it down again.
+   * Object storage, for two jobs: give Meta a public URL it can fetch media
+   * from and then take down again (`ctx.s3.put`), and keep private files such
+   * as the database backup (`ctx.s3.bucket`), which has no public URL.
    *
    * Four of the six fields are `secret: false` on purpose. An endpoint, a
    * bucket name, a region and a *deliberately public* URL are all things you
@@ -319,7 +320,7 @@ export const PROVIDERS = {
    */
   r2: {
     label: "S3 / Cloudflare R2",
-    blurb: "S3-compatible object storage. Used to host media at a public URL while it uploads.",
+    blurb: "S3-compatible object storage: a public bucket for media while it uploads, or a private one for backups.",
     docs: "https://developers.cloudflare.com/r2/api/s3/tokens/",
     fields: {
       endpoint: {
@@ -346,8 +347,9 @@ export const PROVIDERS = {
         label: "Public bucket URL",
         schema: z.string().url(),
         secret: false,
+        optional: true,
         placeholder: "https://pub-<hash>.r2.dev",
-        help: "The bucket must be publicly readable — this is the URL handed to Meta.",
+        help: "Only for a bucket that hosts media: it must be publicly readable, and this is the URL handed to Meta. Leave empty for a private bucket.",
       },
       region: {
         label: "Region",
@@ -379,7 +381,7 @@ export const PROVIDERS = {
           secretAccessKey: need(v, "secret_access_key"),
           bucket,
           region: v.region || "auto",
-          publicUrl: need(v, "public_url"),
+          publicUrl: v.public_url ?? "",
         },
         signal,
       );

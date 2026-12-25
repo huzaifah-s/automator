@@ -11,6 +11,41 @@ export interface S3Client {
   delete(key: string): Promise<void>;
   /** The public URL for a key, without uploading anything. */
   publicUrl(key: string): string;
+  /**
+   * A *private* bucket, named by its own credential:
+   *
+   *   const storage = defineCredential("r2", "backups");
+   *   await ctx.s3.bucket(storage).put(key, Bun.file(path));
+   *
+   * The methods above speak to the one primary bucket and hand back public
+   * links. Nothing here has a public link to hand back.
+   */
+  bucket(connection: S3Connection): S3Bucket;
+}
+
+/** What makes a connection, as an `r2` credential carries it. */
+export interface S3Connection {
+  endpoint: string;
+  access_key_id: string;
+  secret_access_key: string;
+  bucket: string;
+  region?: string;
+}
+
+export interface S3Object {
+  key: string;
+  bytes: number;
+}
+
+export interface S3Bucket {
+  /** Uploads a file or blob, streamed: its size is not held in memory. */
+  put(key: string, body: Blob, opts?: { contentType?: string }): Promise<void>;
+  /** Streams an object to a file on disk. */
+  download(key: string, path: string): Promise<void>;
+  /** Every object whose key starts with `prefix`. */
+  list(prefix: string): Promise<S3Object[]>;
+  /** Removes an object. Not an error when it was never there. */
+  delete(key: string): Promise<void>;
 }
 
 /**
@@ -37,8 +72,10 @@ export interface S3Client {
  * anything that is not a string, retries, and records request and response
  * bodies onto the run page. None of those is right for a 200MB video.
  */
-export function createS3(): S3Client {
+export function createS3(signal?: AbortSignal): S3Client {
   return {
+    bucket: (connection) => createBucket(connection, signal),
+
     publicUrl(key) {
       return `${config().publicUrl}/${encodeKey(key)}`;
     },
@@ -63,6 +100,82 @@ export function createS3(): S3Client {
       if (!res.ok && res.status !== 404) throw new Error(await explain(res, "delete", key));
     },
   };
+}
+
+/**
+ * Not Bun's built-in `S3Client`, which would be less code: it does not go
+ * through `fetch`, and `fetch` is where a practice run holds writes back.
+ */
+function createBucket(connection: S3Connection, signal?: AbortSignal): S3Bucket {
+  // Per call, like config() below and for the same reason.
+  const config = (): S3Config => ({
+    endpoint: connection.endpoint.replace(/\/+$/, ""),
+    accessKeyId: connection.access_key_id,
+    secretAccessKey: connection.secret_access_key,
+    bucket: connection.bucket,
+    region: connection.region || "auto",
+    publicUrl: "",
+  });
+  const none = new Uint8Array(0);
+
+  return {
+    async put(key, body, opts = {}) {
+      const cfg = config();
+      const hash = createHash("sha256");
+      for await (const chunk of body.stream() as unknown as AsyncIterable<Uint8Array>) hash.update(chunk);
+      const res = await signedFetch(
+        cfg,
+        "PUT",
+        objectPath(cfg, key),
+        "",
+        { blob: body, sha256: hash.digest("hex") },
+        { "content-type": opts.contentType || "application/octet-stream" },
+        signal,
+      );
+      if (!res.ok) throw new Error(await explain(res, "upload", key));
+    },
+
+    async download(key, path) {
+      const cfg = config();
+      const res = await signedFetch(cfg, "GET", objectPath(cfg, key), "", none, {}, signal);
+      if (!res.ok) throw new Error(await explain(res, "download", key));
+      await Bun.write(path, res);
+    },
+
+    async list(prefix) {
+      const cfg = config();
+      const found: S3Object[] = [];
+      let token: string | undefined;
+      do {
+        // Sorted by name, which is the order SigV4 signs them in.
+        const query = [
+          ...(token ? [`continuation-token=${encodeQuery(token)}`] : []),
+          "list-type=2",
+          `prefix=${encodeQuery(prefix)}`,
+        ].join("&");
+        const res = await signedFetch(cfg, "GET", `/${encodeKey(cfg.bucket)}`, query, none, {}, signal);
+        if (!res.ok) throw new Error(await explain(res, "list", prefix));
+        const xml = await res.text();
+        for (const [, entry] of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+          found.push({ key: xmlValue(entry!, "Key") ?? "", bytes: Number(xmlValue(entry!, "Size") ?? 0) });
+        }
+        token = xmlValue(xml, "IsTruncated") === "true" ? xmlValue(xml, "NextContinuationToken") : undefined;
+      } while (token);
+      return found;
+    },
+
+    async delete(key) {
+      const cfg = config();
+      const res = await signedFetch(cfg, "DELETE", objectPath(cfg, key), "", none, {}, signal);
+      if (!res.ok && res.status !== 404) throw new Error(await explain(res, "delete", key));
+    },
+  };
+}
+
+function xmlValue(xml: string, tag: string): string | undefined {
+  return xml
+    .match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1]
+    ?.replace(/&(lt|gt|quot|apos|amp);/g, (_, name: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[name]!);
 }
 
 /* ----------------------------------------------------------------- config */
@@ -113,7 +226,8 @@ async function signedFetch(
   path: string,
   /** Canonical query string: sorted, encoded, no leading "?". Empty for none. */
   query: string,
-  body: Uint8Array<ArrayBuffer>,
+  /** Bytes, or a file too big to hold — which has to arrive already hashed. */
+  body: Uint8Array<ArrayBuffer> | { blob: Blob; sha256: string },
   extraHeaders: Record<string, string>,
   signal?: AbortSignal,
 ): Promise<Response> {
@@ -122,7 +236,7 @@ async function signedFetch(
   const now = new Date();
   const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const dateStamp = amzDate.slice(0, 8);
-  const payloadHash = sha256Hex(body);
+  const payloadHash = "blob" in body ? body.sha256 : sha256Hex(body);
 
   const headers: Record<string, string> = {
     ...extraHeaders,
@@ -166,7 +280,7 @@ async function signedFetch(
     headers,
     // A zero-length body must be absent, not an empty buffer: sending one is
     // what makes fetch add a content-length header we did not sign.
-    body: body.byteLength > 0 ? body : undefined,
+    body: "blob" in body ? body.blob : body.byteLength > 0 ? body : undefined,
     signal,
   });
 }
@@ -233,15 +347,15 @@ function sha256Hex(data: Uint8Array): string {
  * key fails as an opaque 403.
  */
 function encodeKey(key: string): string {
-  return key
-    .split("/")
-    .map((segment) =>
-      encodeURIComponent(segment).replace(
-        /[!'()*]/g,
-        (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-      ),
-    )
-    .join("/");
+  return key.split("/").map(encodeQuery).join("/");
+}
+
+/** The same spelling for a query value, where `/` is encoded like the rest. */
+function encodeQuery(value: string): string {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 }
 
 /**

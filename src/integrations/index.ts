@@ -124,7 +124,7 @@ export function buildIntegrations(signal: AbortSignal, runId?: string): Integrat
       return (drive ??= createDrive());
     },
     get s3() {
-      return (s3 ??= createS3());
+      return (s3 ??= createS3(signal));
     },
     get scrape() {
       return (scrape ??= createScrape(http));

@@ -1032,6 +1032,7 @@ const VERBS: Record<string, string> = {
   "s3.put": "uploads to",
   "s3.get": "reads from",
   "s3.delete": "deletes from",
+  "s3.bucket": "stores files in",
   "state.get": "reads",
   "state.set": "writes",
   "state.delete": "clears",

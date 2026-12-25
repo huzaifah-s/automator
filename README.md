@@ -174,7 +174,10 @@ never opens a Postgres pool or reads an unrelated env var.
 in `GOOGLE_SERVICE_ACCOUNT_JSON` — the file has to be *shared with that
 account's address*, and a 404 usually means it isn't. `ctx.s3.put(key, bytes)`
 uploads to any S3-compatible bucket (written for Cloudflare R2) and returns the
-public URL; `ctx.s3.delete(key)` takes it down again.
+public URL; `ctx.s3.delete(key)` takes it down again. For a *private* bucket,
+name its credential: `ctx.s3.bucket(storage)`, where `storage` is
+`defineCredential("r2", "…")`, has `put`, `download`, `list` and `delete`, and
+no public URL to hand back.
 
 Neither goes through `ctx.http`, deliberately: that client JSON-encodes bodies,
 retries, and records request and response bodies onto the run page, and none of

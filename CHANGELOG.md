@@ -6,6 +6,40 @@ Entries record the *reasoning*, not just the diff — `git log` already has the
 diff. If a change settled a question, say what was settled and what the losing
 option was, so nobody relitigates it from scratch.
 
+## 2026-12-25
+
+### The database is backed up every night, and each backup is opened again
+
+Every row, stored credential and `ctx.state` value was one SQLite file on one
+server with no copy we could find. `ops/database-backup` now encrypts a copy,
+uploads it to a private bucket, downloads it and opens it. README "Backups" has
+the restore steps.
+
+**Encrypted with `SECRETS_ENCRYPTION_KEY`, not a key of its own.** The stored
+credentials inside need that key anyway, so a second one would be one more
+thing to lose without protecting anything more. The cost: the key must be kept
+off the server, because the backup does not contain it.
+
+**In a child process.** Copying and encrypting the file inside the server would
+hold up every webhook meanwhile.
+
+**Read back, not only sent.** A backup that uploads and does not open is the
+usual way to find out there is none. It costs one download a night.
+
+**Four things are left out:** chat messages, whose retention is a promise a
+30-day-old copy would break; waiting webhook deliveries, which a restore would
+run twice; and logs, steps and HTTP calls, which are history nobody restores for.
+
+**Old backups go by count, not age,** so a month of failed nights cannot delete
+the last good ones. Rejected: a lifecycle rule on the bucket, which works by age.
+
+Rejected: Bun's own `S3Client`. It does not go through `fetch`, which is where a
+practice run holds writes back. Rejected: the bucket we have, `r2:the-mantra`.
+It is publicly readable, because Meta fetches media from it.
+
+`public_url` on an R2 credential is now optional, since a private bucket has
+none. `ctx.s3.put` still requires it.
+
 ## 2026-12-24
 
 ### Telegram connector: `telegram_send`, for a full grant, to the same chats

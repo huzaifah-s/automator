@@ -20,6 +20,7 @@ bun run test                     # webhook samples through schema + filter — M
 bun run list                     # every workflow and its trigger
 bun run trigger -- <name>        # run one workflow, non-zero exit on failure
 bun run try -- <name | file.ts>  # practice run: real reads, writes held back and printed
+bun run backup -- check <file>   # open a database backup (README, "Backups")
 docker compose up -d --build
 ```
 
@@ -78,6 +79,9 @@ src/core/          define · loader · runner · scheduler · poll · db · secr
                    flow (the workflow page's node graph, read from source
                    with the TypeScript compiler — the one runtime use of it)
 src/cli/           secrets — the write side of the store, run before the loader
+                   backup — makes, checks and restores a copy of the database;
+                   its own process, and it must not import `db.ts`, or a
+                   restore would open the database it is replacing
 src/integrations/  index (barrel + lazy ctx clients) · http · messaging
                    ai · email · sql · sheets · scrape · oauth
 src/server/        app (webhooks + REST + dashboard routes) · views (HTML)

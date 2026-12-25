@@ -2868,6 +2868,59 @@ delivery is older than `INBOX_MAX_AGE_MS` (24h) — are recorded as `abandoned`
 with a log line, rather than deleted or retried forever. Settled rows age out
 with `RUN_RETENTION_DAYS`; pending ones are never pruned at any age.
 
+### Backups
+
+Workflows, tables and views are in git. The rows, the stored credentials and
+everything in `ctx.state` are in one SQLite file, and `/data` is the only copy
+unless you make another. `workflows/ops/database-backup.ts` makes one every
+night: it copies the database, encrypts it, uploads it to a private bucket,
+downloads it again and opens it. A green run means a backup that restores. The
+newest 30 are kept.
+
+To switch it on, connect an **S3 / Cloudflare R2** credential named `backups`:
+
+- a bucket of its own with public access **off**, and a token limited to it;
+- **Public bucket URL** left empty — the run refuses a bucket that has one;
+- "use this for the built-in client" left **unticked**. That marks the bucket
+  `ctx.s3` hosts media in, which has to be a public one.
+
+**Keep `SECRETS_ENCRYPTION_KEY` somewhere that is not the server.** The backup
+is encrypted with it and does not contain it. Without it, no backup opens.
+
+Left out on purpose: chat messages, which are promised to expire; waiting
+webhook deliveries, which a restore would run a second time; and the logs,
+steps and HTTP calls of past runs.
+
+#### Restoring one
+
+Download the newest file from the bucket into the project folder, and make sure
+`.env` holds the `SECRETS_ENCRYPTION_KEY` it was made with. Then:
+
+```bash
+chmod 644 <file>.db.enc            # the container does not run as you
+docker compose stop automator
+docker compose run --rm -v "$PWD:/in:ro" automator \
+  bun src/cli/backup.ts restore /in/<file>.db.enc /data/restored.db
+docker compose run --rm automator sh -c '
+  test -f /data/restored.db && mkdir -p /data/before-restore &&
+  { mv /data/automator.db* /data/before-restore/ 2>/dev/null; true; } &&
+  mv /data/restored.db /data/automator.db'
+docker compose up -d automator
+```
+
+The first `run` prints how many rows each table came back with, and refuses a
+wrong key, a damaged file or a path that already exists. The second does nothing
+unless the first worked, and moves the old database aside instead of deleting
+it, `-wal` and `-shm` with it: left beside a different database, those would
+corrupt it.
+
+**A restored runner has forgotten everything since that night.** A poll may
+handle again an item it had already finished, and anything reminded or posted
+since may go out twice. Pause the workflows that write to people first if that
+matters.
+
+`bun run backup -- check <file>` opens a backup without writing anything.
+
 ### Changing a workflow without a restart
 
 The runner watches `workflows/` and swaps in a changed file on its own. No
@@ -3266,7 +3319,8 @@ and `src/core/variables.ts` refuses anything that looks like one.
 Any Docker host. The `Dockerfile` runs as a non-root user, reaps zombies
 through tini so `SIGTERM` reaches the process, and health-checks itself on
 `/healthz`. Whatever you deploy to, **persist `/data`** — that one SQLite file
-is the whole of your run history, durable state, and OAuth refresh tokens.
+is the whole of your run history, durable state, and OAuth refresh tokens. It is
+also the only copy until you switch on [Backups](#backups).
 
 ### Docker Compose
 

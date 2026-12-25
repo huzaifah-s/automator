@@ -322,6 +322,8 @@ export { startWorkflow, workflowIsLive, workflowLoaded, workflowRuns } from "./w
 export type { PastRun, RunOutcome } from "./workflow-calls.ts";
 /** For a workflow that starts something a practice run cannot gate itself, like a child process. */
 export { holdBack, isPractice } from "./practice.ts";
+export { backupDatabase, pruneBackups } from "./backup.ts";
+export type { BackupResult } from "./backup.ts";
 export { askClaude, CLAUDE_MODEL, claudeHome, claudeOwnLogin, holdClaudeSpawn, runClaude } from "./claude-code.ts";
 export type { ClaudeCaller, ClaudeRun } from "./claude-code.ts";
 export type { OAuthConfig, OAuthCredential, TokenStatus } from "../integrations/oauth.ts";

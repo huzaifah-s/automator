@@ -13,6 +13,7 @@
     "trigger": "bun src/index.ts --run",
     "try": "bun src/index.ts --try",
     "secret": "bun src/index.ts --secret",
+    "backup": "bun src/cli/backup.ts",
     "up": "docker compose -f docker-compose.yml -f compose.local.yml up -d --build",
     "down": "docker compose -f docker-compose.yml -f compose.local.yml down",
     "variable": "bun src/index.ts --variable",

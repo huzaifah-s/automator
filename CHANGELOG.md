@@ -48,6 +48,16 @@ watching. On the server nobody is: the file came from a push, through a cron
 job. One bad file also holds back every push after it, so this could last until
 somebody wondered why their change did nothing.
 
+### GitHub runs the type check and the tests on every push
+
+They had to be remembered. Two tests are new: every workflow, table and view
+loads, and a refused file is alerted.
+
+**It reports, and does not gate the deploy.** Holding a push back until the
+checks pass would turn a one-minute push into a several-minute one and make
+going live depend on GitHub, which this server often cannot reach. The runner
+already refuses a file that does not load.
+
 ## 2026-12-24
 
 ### Telegram connector: `telegram_send`, for a full grant, to the same chats

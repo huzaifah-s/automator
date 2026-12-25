@@ -30,6 +30,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { placeholderSecrets } from "./placeholder-secrets.ts";
 
 // Importing a workflow imports the core, and the core opens the database at
 // import. Pointed somewhere disposable before the first import, so a test run
@@ -53,20 +54,8 @@ const sources = (
   .map((abs) => relative(repo, abs))
   .sort();
 
-// A signature checker refuses to be built without its secret, at import — the
-// right call for the server, where a check keyed on nothing is a check anyone
-// passes. Nothing here checks a signature, so every key a workflow declares
-// with defineSecrets gets a placeholder, *overriding* whatever the local .env
-// holds: the test then runs the same on a fresh clone as on a laptop with
-// every credential, and a real secret never enters the process to leak.
-for (const file of sources) {
-  const text = await Bun.file(join(repo, file)).text();
-  for (const block of text.matchAll(/defineSecrets\(\{([\s\S]*?)\}\)/g)) {
-    for (const [, key] of block[1]!.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*:/gm)) {
-      process.env[key!] = `test-placeholder-${"x".repeat(48)}`;
-    }
-  }
-}
+// Overriding whatever the local .env holds — see placeholder-secrets.ts.
+Object.assign(process.env, await placeholderSecrets(ROOTS));
 
 type Expect = "run" | "ignore" | "reject";
 

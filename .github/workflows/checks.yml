@@ -1,0 +1,35 @@
+# What AGENTS.md asks for before every push, run again by something that does
+# not forget. It reports and does not gate: a push to workflows/ is live on the
+# server within a minute whatever this says (scripts/pull-workflows.sh), and the
+# runner itself refuses a file that does not load.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: ${{ matrix.script }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [check, test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # The Dockerfile's image is oven/bun:1-alpine, so the same range.
+          bun-version: "1"
+      - run: bun install --frozen-lockfile
+      - run: bun run ${{ matrix.script }}

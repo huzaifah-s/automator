@@ -16,7 +16,7 @@ file. There is no build step and no bundler.
 bun install
 bun run dev                      # watch mode
 bun run check                    # tsc --noEmit — MUST pass before you finish
-bun run test                     # webhook samples through schema + filter — MUST pass
+bun run test                     # what "Tests" below lists, nothing more — MUST pass
 bun run list                     # every workflow and its trigger
 bun run trigger -- <name>        # run one workflow, non-zero exit on failure
 bun run try -- <name | file.ts>  # practice run: real reads, writes held back and printed
@@ -24,9 +24,26 @@ bun run backup -- check <file>   # open a database backup (README, "Backups")
 docker compose up -d --build
 ```
 
-The one test covers webhook payload shapes and nothing else (see **Webhook
-samples** below). Everything else is verified by running the thing (see
-**Verifying** below).
+## Tests
+
+What `bun run test` covers:
+
+- webhook payload shapes (see **Webhook samples** below);
+- every workflow, table and view loads, in the repository and in `demo/`
+  (`loads.test.ts`);
+- a workflow file that does not load is alerted and changes nothing
+  (`reload.test.ts`);
+- the database backup, restored, against a stand-in bucket that checks
+  signatures (`backup.test.ts`, `s3-stub.ts`);
+- who a WhatsApp send is addressed to, the posters' source readers, the demo's
+  sandbox and the chat log.
+
+No test calls a workflow's `run()`. Everything else is verified by running the
+thing (see **Verifying** below).
+
+`.github/workflows/checks.yml` runs `check` and `test` on every push to `main`.
+It reports and does not gate: a push to `workflows/` is live within a minute,
+before it finishes. So run both yourself first.
 
 ## Webhook samples
 
